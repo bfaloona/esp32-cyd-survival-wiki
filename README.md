@@ -19,7 +19,7 @@ No internet. No cell service. No subscription. Power it up and tap.
 
 | | |
 | :--- | :--- |
-| 🇹🇭 **Thai edition (beta, English-base)** | Built from this project's latest firmware (English-base), with Thai text on the screen, all 118 guides and the US Army manual in Thai (translation by zmikiz1423). Pick **ไทย (Thai, beta)** on the web flasher. Not tested on a real board by this project yet. See [`l10n/th/README.md`](l10n/th/README.md). |
+| 🇹🇭 **Thai edition (beta, English-base)** | Built from this project's latest firmware (English-base), with Thai text on the screen, all 118 guides and the US Army manual in Thai (translation by zmikiz1423). Pick **ไทย (Thai, beta)** on the web flasher. See [`l10n/th/README.md`](l10n/th/README.md). |
 | 🇹🇭 **Community Thai edition** | A separate, community-made Thai version by [zmikiz1423](https://github.com/zmikiz1423/esp32-cyd-survival-wiki-thai): all 118 guides and the US Army manual in Thai, plus offline province maps, for the 2.8" board. It is built on 1.7.0 and its author reports testing it on his own board. Its translation is being merged into this project (issue #36); the province maps stay in his repository. Not made or tested by this project, so check it yourself before you flash it. |
 | 📖 **118 field guides** | Water, fire, shelter, first aid, weather, vehicles, home, radio, kids and family, hygiene and more, in 15 categories. Plain language, big type. |
 | 📚 **FM 21-76** | The complete 233-page US Army Survival Manual, one tap away. |
