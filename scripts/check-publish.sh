@@ -73,7 +73,7 @@ for m in docs/manifest*.json; do
     fail "$m: image $image does not exist (the flasher would return a 404)"
     continue
   fi
-  if ! grep -q '"offset"[[:space:]]*:[[:space:]]*0[[:space:]]*$' "$m"; then
+  if ! grep -Eq '"offset"[[:space:]]*:[[:space:]]*0[[:space:]]*([,}]|$)' "$m"; then
     fail "$m: offset is not 0 (a merged image must be written at offset 0)"
   fi
   # A merged image has the bootloader at 0x1000 and the app at 0x10000, and
