@@ -1,0 +1,42 @@
+name: Unit tests
+
+# Host tests for firmware/src/utf8.h and firmware/src/th_strings.h.
+# They build with the runner's g++: no PlatformIO, no ESP32 toolchain, no cache and no stored files.
+# The path filters keep README, case, SD card and image commits from starting a run.
+
+on:
+  push:
+    branches: ['**']   # without this a tag push starts a run: GitHub does not apply path filters to tags
+    paths:
+      - 'firmware/src/**'
+      - 'firmware/test/host/**'
+      - '.github/workflows/unit-tests.yml'
+  pull_request:
+    paths:
+      - 'firmware/src/**'
+      - 'firmware/test/host/**'
+      - '.github/workflows/unit-tests.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unit-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      # Without -fno-sanitize-recover=all an undefined behavior report prints and the run still passes.
+      - name: Build
+        run: >
+          g++ -std=c++17 -g -Wall -Wextra
+          -fsanitize=address,undefined -fno-sanitize-recover=all
+          -I firmware/src firmware/test/host/host_tests.cpp -o host_tests
+
+      - name: Run
+        run: ./host_tests
