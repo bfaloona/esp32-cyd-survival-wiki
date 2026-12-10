@@ -10,7 +10,7 @@ inline uint32_t utf8Decode(const char *s, int end, int &p) {
   uint8_t c = (uint8_t)s[p++];
   if (c < 0x80) return c;
   int n = c >= 0xC2 && c <= 0xDF ? 1 : c >= 0xE0 && c <= 0xEF ? 2 : c >= 0xF0 && c <= 0xF4 ? 3 : -1;
-  if (n < 0 || p + n > end) return 0xFFFD;
+  if (n < 0 || p + n > end + 1) return 0xFFFD;
   uint32_t cp = c & ((1 << (6-n))-1);
   for (int i=0;i<n;i++) {
     uint8_t t=(uint8_t)s[p];
