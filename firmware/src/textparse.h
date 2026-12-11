@@ -31,6 +31,7 @@ inline bool tabNext(const char *line, int &pos, TextSpan &field) {
 // ---- config.txt: "key = value" lines, '#' starts a comment line ----
 #define CFG_SSID_MAX 31       // longest Wi-Fi name, in bytes
 #define CFG_PASSWORD_MAX 63   // longest Wi-Fi password, in bytes
+#define CFG_MESHKEY_MAX 63    // longest mesh group key, in bytes
 
 // Splits one line at its first '='. False for a blank line, a comment and a line with no '='.
 inline bool cfgSplitLine(const char *line, TextSpan &key, TextSpan &val) {
@@ -49,9 +50,9 @@ inline bool cfgSplitLine(const char *line, TextSpan &key, TextSpan &val) {
 enum WifiPass : uint8_t { WIFI_PASS_OPEN, WIFI_PASS_SET, WIFI_PASS_SHORT };
 inline WifiPass wifiPassKind(size_t len) { return !len ? WIFI_PASS_OPEN : len >= 8 ? WIFI_PASS_SET : WIFI_PASS_SHORT; }
 
-enum CfgKey : uint8_t { CFG_NONE, CFG_SSID, CFG_PASSWORD, CFG_CHANNEL };
+enum CfgKey : uint8_t { CFG_NONE, CFG_SSID, CFG_PASSWORD, CFG_CHANNEL, CFG_MESHKEY };
 
-// What one config.txt line sets. For CFG_SSID and CFG_PASSWORD, val is the new text, already cut to the
+// What one config.txt line sets. For CFG_SSID, CFG_PASSWORD and CFG_MESHKEY, val is the new text, already cut to the
 // longest length allowed. For CFG_CHANNEL, channel is the new channel. CFG_NONE: the line changes nothing
 // (an unknown key, an empty Wi-Fi name, or a channel outside 1 to 11).
 inline CfgKey cfgParseLine(const char *line, TextSpan &val, int &channel) {
@@ -66,6 +67,10 @@ inline CfgKey cfgParseLine(const char *line, TextSpan &val, int &channel) {
   if (key.len == 8 && !memcmp(k, "password", 8)) {   // an empty password is allowed: it means an open network
     if (val.len > CFG_PASSWORD_MAX) val.len = CFG_PASSWORD_MAX;
     return CFG_PASSWORD;
+  }
+  if (key.len == 7 && !memcmp(k, "meshkey", 7)) {    // an empty key is allowed: it means no group key
+    if (val.len > CFG_MESHKEY_MAX) val.len = CFG_MESHKEY_MAX;
+    return CFG_MESHKEY;
   }
   if (key.len == 7 && !memcmp(k, "channel", 7)) {
     int c = (int)atol(line + val.start);              // val runs to the end of the line, so atol stops in the right place

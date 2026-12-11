@@ -1,4 +1,5 @@
 #include "mesh.h"
+#include "meshauth.h"
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
@@ -11,6 +12,7 @@ static int unread = 0;
 static bool gotNew = false;
 static uint32_t lastSendMs = 0;
 static uint32_t nextHello = 0;
+static MeshAuth auth;        // the group key. Set before meshBegin, read by the main task only
 
 // Signal strength of recent ESP-NOW frames, by sender MAC. The normal receive callback does not
 // report RSSI, so a passive packet sniffer (management frames only) reads it from the radio header.
@@ -43,7 +45,7 @@ static int8_t rssiFor(const uint8_t *mac) {
 
 // Receive queue (filled from the Wi-Fi task, drained in meshLoop)
 #define RXQ 8
-struct Rx { MeshPkt p; int8_t rssi; };
+struct Rx { uint8_t frame[MESH_FRAME_MAX]; uint8_t len; int8_t rssi; };   // the tag is checked in meshLoop, not in the Wi-Fi task
 static Rx rxq[RXQ];
 static volatile int rxHead = 0, rxTail = 0;
 static portMUX_TYPE rxMux = portMUX_INITIALIZER_UNLOCKED;
@@ -89,11 +91,11 @@ static void notePeer(const char *name, int rssi, bool hasPos = false, double lat
 }
 
 static void onRecv(const uint8_t *mac, const uint8_t *data, int len) {
-  if (len != (int)sizeof(MeshPkt)) return;
+  if (len != (int)sizeof(MeshPkt) && len != (int)MESH_FRAME_MAX) return;
   int8_t rssi = rssiFor(mac);
   portENTER_CRITICAL(&rxMux);
   int next = (rxHead + 1) % RXQ;
-  if (next != rxTail) { memcpy(&rxq[rxHead].p, data, sizeof(MeshPkt)); rxq[rxHead].rssi = rssi; rxHead = next; }
+  if (next != rxTail) { memcpy(rxq[rxHead].frame, data, len); rxq[rxHead].len = (uint8_t)len; rxq[rxHead].rssi = rssi; rxHead = next; }
   portEXIT_CRITICAL(&rxMux);
 }
 
@@ -106,6 +108,9 @@ static void defaultName() {
 }
 
 bool meshActive() { return active; }
+void meshSetKey(const char *text) { auth.setKey(text, strlen(text)); }
+bool meshKeyTooShort() { return auth.state == MESH_KEY_SHORT; }
+bool meshKeySet() { return auth.state == MESH_KEY_SET; }
 const char *meshName() { defaultName(); return myName; }
 void meshSetName(const char *name) {
   String t = String(name);
@@ -118,6 +123,10 @@ void meshSetName(const char *name) {
 bool meshBegin(uint8_t channel, bool apActive) {
   meshEnd();
   defaultName();
+  if (auth.state == MESH_KEY_SHORT) {      // the user asked for a group key: do not run without one
+    Serial.println("[mesh] not started: the meshkey in config.txt has under 8 characters");
+    return false;
+  }
   if (!apActive) {                       // hotspot off: bring the radio up ourselves, on the same channel
     WiFi.persistent(false);
     WiFi.mode(WIFI_STA);
@@ -147,7 +156,8 @@ bool meshBegin(uint8_t channel, bool apActive) {
   }
   active = true;
   nextHello = millis() + 1500 + (esp_random() % 2000);
-  Serial.printf("[mesh] on, name %s, channel %d, %s\n", myName, channel, apActive ? "with hotspot" : "radio only");
+  Serial.printf("[mesh] on, name %s, channel %d, %s, %s\n", myName, channel, apActive ? "with hotspot" : "radio only",
+                auth.state == MESH_KEY_SET ? "group key set" : "no group key");
   return true;
 }
 
@@ -159,7 +169,11 @@ void meshEnd() {
   for (auto &p : pend) p.used = false;
 }
 
-static void txPkt(const MeshPkt &p) { esp_now_send(BCAST, (const uint8_t *)&p, sizeof(MeshPkt)); }
+static void txPkt(const MeshPkt &p) {
+  uint8_t frame[MESH_FRAME_MAX];
+  size_t len = auth.seal(p, frame);
+  if (len) esp_now_send(BCAST, frame, len);
+}
 
 static bool sendAs(const char *from, const char *text) {
   if (!active) return false;
@@ -240,12 +254,14 @@ void meshLoop() {
   // drain received packets
   while (true) {
     MeshPkt p;
-    int8_t rssi = 0;
+    Rx rx;
     portENTER_CRITICAL(&rxMux);
     bool have = rxTail != rxHead;
-    if (have) { memcpy(&p, &rxq[rxTail].p, sizeof(MeshPkt)); rssi = rxq[rxTail].rssi; rxTail = (rxTail + 1) % RXQ; }
+    if (have) { rx = rxq[rxTail]; rxTail = (rxTail + 1) % RXQ; }
     portEXIT_CRITICAL(&rxMux);
     if (!have) break;
+    int8_t rssi = rx.rssi;
+    if (!auth.open(rx.frame, rx.len, p)) continue;     // before the repeat filter, the log and the relay
     switch (meshClassify(p, myName, seen)) {
       case MESH_RX_ACK:
         Serial.printf("[mesh] %s says it got message %08x\n", p.from, (unsigned)p.id);

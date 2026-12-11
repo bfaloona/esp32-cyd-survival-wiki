@@ -1,6 +1,7 @@
 // Off-grid text messaging between boards over ESP-NOW (no router, no internet).
 // Messages are broadcast with a hop count and re-broadcast by every board that hears them,
-// so they can hop across more than two units. They are NOT encrypted.
+// so they can hop across more than two units. They are NOT encrypted. With a group key (meshSetKey) a
+// board takes only packets from boards with the same key.
 #pragma once
 #include <Arduino.h>
 #include "meshcore.h"   // MeshMsg, MeshPeer, meshDistanceM, meshBars and the packet rules
@@ -8,6 +9,11 @@
 bool meshBegin(uint8_t channel, bool apActive);   // (re)start; apActive = the SurvivalWiki hotspot is running
 void meshEnd();
 bool meshActive();
+// The group key from config.txt ("" = none). Call before meshBegin. With a key under 8 characters the
+// mesh does not start, and meshKeyTooShort() says so.
+void meshSetKey(const char *text);
+bool meshKeyTooShort();
+bool meshKeySet();
 void meshLoop();                                  // call from loop()
 bool meshSend(const char *text);
 // For phones using the hotspot's chat page. Safe to call from the web server task: the message is

@@ -193,6 +193,7 @@ static void loadConfig() {
       case CFG_SSID: wcfg.ssid = l.substring(v.start, v.start + v.len); break;
       case CFG_PASSWORD: wcfg.password = l.substring(v.start, v.start + v.len); break;
       case CFG_CHANNEL: wcfg.channel = channel; break;
+      case CFG_MESHKEY: meshSetKey(l.substring(v.start, v.start + v.len).c_str()); break;
       case CFG_NONE: break;
     }
   }
@@ -834,14 +835,20 @@ static void drawMesh() {
   tft.setTextFont(2);
   tft.setTextDatum(ML_DATUM);
   tft.setTextColor(meshActive() ? C_ACCENT : C_MUTED);
-  String st = String(meshName()) + (meshActive() ? "  " + String(meshPeersHeard()) + " heard" : "  off");
+  String st = String(meshName()) + (meshActive() ? "  " + String(meshPeersHeard()) + " heard" + (meshKeySet() ? "  key" : "") : "  off");
   tft.drawString(fitText(st, SCR_W - 76), 8, y + 11);
   addBtn(SCR_W - 66, y, 60, 22, B_MESH_TOGGLE, meshActive() ? "Off" : "On");
   int top = y + 28, bottom = SCR_H - FOOTER_H - 2;
   int rh = (SCR_W < 300) ? 36 : 44;
   int rows = (bottom - top) / rh;
   int n = meshCount();
-  if (!meshActive()) {
+  if (meshKeyTooShort()) {
+    tft.setTextDatum(MC_DATUM);
+    tft.setTextColor(C_TEXT);
+    tft.drawString("Mesh key is too short.", SCR_W / 2, top + 40);
+    tft.setTextColor(C_MUTED);
+    tft.drawString("In config.txt: 8 or more characters.", SCR_W / 2, top + 58);
+  } else if (!meshActive()) {
     tft.setTextDatum(MC_DATUM);
     tft.setTextColor(C_MUTED);
     tft.drawString("Mesh is off. Tap On to talk to", SCR_W / 2, top + 40);
