@@ -1,6 +1,6 @@
 name: Unit tests
 
-# Host tests for firmware/src/utf8.h and firmware/src/th_strings.h.
+# Host tests for the firmware logic that needs no board (firmware/test/host/README.md lists the areas).
 # They build with the runner's g++: no PlatformIO, no ESP32 toolchain, no cache and no stored files.
 # The path filters keep README, case, SD card and image commits from starting a run.
 
@@ -31,12 +31,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Without -fno-sanitize-recover=all an undefined behavior report prints and the run still passes.
-      - name: Build
-        run: >
-          g++ -std=c++17 -g -Wall -Wextra
-          -fsanitize=address,undefined -fno-sanitize-recover=all
-          -I firmware/src firmware/test/host/host_tests.cpp -o host_tests
-
-      - name: Run
-        run: ./host_tests
+      # Builds each test file with the sanitizers on, as the English and as the Thai firmware, and runs it.
+      - name: Build and run
+        run: bash firmware/test/host/run.sh
