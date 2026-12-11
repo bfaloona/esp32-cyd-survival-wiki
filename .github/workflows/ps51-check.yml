@@ -1,0 +1,37 @@
+# Throwaway check on the fork, not for upstream: does the edited Thai strings script
+# still reproduce the committed header on Windows PowerShell 5.1?
+name: ps51-check
+on:
+  push:
+    branches: [ps51-check]
+permissions:
+  contents: read
+jobs:
+  strings:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      # Keep LF on checkout so the byte comparison is exact.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion.ToString(); $PSVersionTable.PSEdition
+          if ($PSVersionTable.PSVersion.Major -ne 5) { throw "not 5.1" }
+          $before = (Get-FileHash firmware/src/th_strings.h).Hash
+          Remove-Item firmware/src/th_strings.h
+          powershell -NoProfile -File scripts/thai/build-thai-strings.ps1
+          if ($LASTEXITCODE -ne 0) { throw "script failed" }
+          $after = (Get-FileHash firmware/src/th_strings.h).Hash
+          "$before`n$after"
+          if ($before -ne $after) { throw "header differs" }
+          git diff --exit-code -- firmware/src/th_strings.h
+      - name: PowerShell 7 on Windows
+        shell: pwsh
+        run: |
+          $PSVersionTable.PSVersion.ToString(); $PSVersionTable.PSEdition
+          Remove-Item firmware/src/th_strings.h
+          pwsh -NoProfile -File scripts/thai/build-thai-strings.ps1
+          if ($LASTEXITCODE -ne 0) { throw "script failed" }
+          git diff --exit-code -- firmware/src/th_strings.h
