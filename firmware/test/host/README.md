@@ -32,6 +32,7 @@ Each test file includes a header from `firmware/src/` that the firmware itself i
 | `web_tests.cpp` | `webtext.h` | `web.cpp` | JSON and QR escaping, form decoding, chat names, map file paths, phone positions |
 | `mapstore_tests.cpp` | `mapstore.h` | `main.cpp` | Saving the waypoint list and the GPS track: file format, a card with no maps folder, a failed save |
 | `phonegate_tests.cpp` | `phonegate.h` | `gps.cpp`, `web.cpp` | Which phone on the hotspot may set the board's position: one phone, after the board's user allows it. |
+| `reqguard_tests.cpp` | `reqguard.h` | `web.cpp` | The size limits on one request to the plain web server. |
 | `touch_tests.cpp` | `touchcal.h` | `touch28.h` | Touch calibration from three taps, raw reading to pixel |
 | `l10n_tests.cpp` | `th_lookup.h` | `l10n.cpp` | English to Thai lookup, the "6 arts." count rule |
 | `tables_tests.cpp` | `triage.h`, `config.h` | `main.cpp` | The triage question tree, night colors, size limits |

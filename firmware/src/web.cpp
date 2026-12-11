@@ -11,11 +11,69 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <uri/UriGlob.h>
+#include "reqguard.h"
 #include <DNSServer.h>
 #include <SD.h>
 #include <lwip/sockets.h>
 
-static WebServer server(80);
+// A view of the connection that stops handing out request bytes at the limits in reqguard.h.
+class GuardClient : public WiFiClient {
+public:
+  ReqGuard guard;
+  explicit GuardClient(const WiFiClient &c) : WiFiClient(c) {}
+  int available() override { return (int)guard.room((size_t)max(0, WiFiClient::available())); }
+  int read() override {
+    if (guard.tripped || WiFiClient::available() <= 0) return -1;
+    int c = WiFiClient::peek();
+    if (c < 0) return -1;
+    if (!guard.take(c)) { Stream::_timeout = 0; return -1; }   // do not make the library wait for bytes it will never get
+    return WiFiClient::read();
+  }
+  int read(uint8_t *buf, size_t size) override {
+    size_t n = 0;
+    for (int c; n < size && (c = read()) >= 0;) buf[n++] = (uint8_t)c;
+    return n ? (int)n : -1;
+  }
+};
+
+// The plain web server with the request limits. handleClient() is the library's own loop, with one change:
+// the request is parsed through a GuardClient, and a request that passes a limit gets a 413 and no handler.
+class GuardedServer : public WebServer {
+public:
+  using WebServer::WebServer;
+  void handleClient() override {
+    if (_currentStatus == HC_NONE) {
+      _currentClient = _server.available();
+      if (!_currentClient) return;
+      _currentStatus = HC_WAIT_READ;
+      _statusChange = millis();
+    }
+    bool keep = false;
+    if (_currentClient.connected() && _currentStatus == HC_WAIT_READ) {
+      if (_currentClient.available()) {
+        GuardClient g(_currentClient);
+        bool parsed = _parseRequest(g);
+        if (g.guard.tripped) {
+          _currentClient.print("HTTP/1.1 413 Payload Too Large\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+        } else if (parsed) {
+          _currentClient.setTimeout(HTTP_MAX_SEND_WAIT / 1000);
+          _contentLength = CONTENT_LENGTH_NOT_SET;
+          _handleRequest();
+        }
+      } else if (millis() - _statusChange <= HTTP_MAX_DATA_WAIT) {
+        keep = true;
+      }
+    }
+    if (!keep) {
+      _currentClient = WiFiClient();
+      _currentStatus = HC_NONE;
+      _currentUpload.reset();
+      _currentRaw.reset();
+    }
+  }
+};
+
+static GuardedServer server(80);
 static DNSServer dns;
 static TaskHandle_t webTaskHandle = nullptr;
 static volatile bool running = false;
