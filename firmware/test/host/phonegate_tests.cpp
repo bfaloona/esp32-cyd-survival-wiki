@@ -5,126 +5,171 @@
 
 static const uint32_t ANN = 0x0204A8C0, BOB = 0x0304A8C0;   // two phone addresses
 
+// A phone that behaves like the map page: it keeps the key the board gave it and sends it with each post.
+#include <map>
+static std::map<uint32_t, uint32_t> keys;
+static uint32_t nextKey = 1000;
+static PhonePost post(PhoneGate &g, uint32_t addr, uint32_t nowMs) {
+  uint32_t give = 0;
+  PhonePost r = g.post(addr, keys[addr], nowMs, ++nextKey, &give);
+  if (give) keys[addr] = give;
+  return r;
+}
+
 static void aNewPhoneIsNotTrustedUntilTheBoardAllowsIt() {
   PhoneGate g;
-  CHECK(g.post(ANN, 1000) == PHONE_ASK);               // the board must ask its user
+  CHECK(post(g, ANN, 1000) == PHONE_ASK);               // the board must ask its user
   CHECK(g.asking(1000) == ANN);
-  CHECK(g.post(ANN, 5000) == PHONE_ASK);               // still waiting: nothing is accepted
+  CHECK(post(g, ANN, 5000) == PHONE_ASK);               // still waiting: nothing is accepted
   g.answer(g.asker, true, 6000);
   CHECK(g.asking(6000) == 0);
-  CHECK(g.post(ANN, 7000) == PHONE_OK);
+  CHECK(post(g, ANN, 7000) == PHONE_OK);
 }
 
 static void aRefusedPhoneStaysRefusedForAWhile() {
   PhoneGate g;
-  CHECK(g.post(ANN, 1000) == PHONE_ASK);
+  CHECK(post(g, ANN, 1000) == PHONE_ASK);
   g.answer(g.asker, false, 2000);
-  CHECK(g.post(ANN, 3000) == PHONE_NO);
+  CHECK(post(g, ANN, 3000) == PHONE_NO);
   CHECK(g.asking(3000) == 0);                          // and the board is not asked again
-  CHECK(g.post(ANN, 2000 + PHONE_REFUSE_MS - 1) == PHONE_NO);
-  CHECK(g.post(ANN, 2000 + PHONE_REFUSE_MS + 1) == PHONE_ASK);
+  CHECK(post(g, ANN, 2000 + PHONE_REFUSE_MS - 1) == PHONE_NO);
+  CHECK(post(g, ANN, 2000 + PHONE_REFUSE_MS + 1) == PHONE_ASK);
 }
 
 static void onlyOnePhoneIsTheSourceAtATime() {
   PhoneGate g;
-  g.post(ANN, 1000);
+  post(g, ANN, 1000);
   g.answer(g.asker, true, 2000);
-  CHECK(g.post(ANN, 3000) == PHONE_OK);
-  CHECK(g.post(BOB, 4000) == PHONE_NO);                // a second phone cannot take over or make the position jump
+  CHECK(post(g, ANN, 3000) == PHONE_OK);
+  CHECK(post(g, BOB, 4000) == PHONE_NO);                // a second phone cannot take over or make the position jump
   CHECK(g.asking(4000) == 0);
-  CHECK(g.post(ANN, 5000) == PHONE_OK);
+  CHECK(post(g, ANN, 5000) == PHONE_OK);
 }
 
 static void aSecondPhoneCannotAnswerOrReplaceTheQuestion() {
   PhoneGate g;
-  CHECK(g.post(ANN, 1000) == PHONE_ASK);
-  CHECK(g.post(BOB, 2000) == PHONE_NO);                // one question at a time
+  CHECK(post(g, ANN, 1000) == PHONE_ASK);
+  CHECK(post(g, BOB, 2000) == PHONE_NO);                // one question at a time
   CHECK(g.asking(2000) == ANN);
   g.answer(g.asker, true, 3000);
-  CHECK(g.post(BOB, 4000) == PHONE_NO);
-  CHECK(g.post(ANN, 4000) == PHONE_OK);
+  CHECK(post(g, BOB, 4000) == PHONE_NO);
+  CHECK(post(g, ANN, 4000) == PHONE_OK);
 }
 
 static void theAllowedPhoneLosesItsPlaceWhenItStopsPosting() {
   PhoneGate g;
-  g.post(ANN, 1000);
+  post(g, ANN, 1000);
   g.answer(g.asker, true, 2000);
-  CHECK(g.post(ANN, 2000 + PHONE_KEEP_MS) == PHONE_OK);              // each post renews it
-  CHECK(g.post(ANN, 2000 + 2 * PHONE_KEEP_MS) == PHONE_OK);
+  CHECK(post(g, ANN, 2000 + PHONE_KEEP_MS) == PHONE_OK);              // each post renews it
+  CHECK(post(g, ANN, 2000 + 2 * PHONE_KEEP_MS) == PHONE_OK);
   uint32_t later = 2000 + 3 * PHONE_KEEP_MS + 1;
-  CHECK(g.post(BOB, later) == PHONE_ASK);                            // ANN went quiet: BOB may ask
-  CHECK(g.post(ANN, later) == PHONE_NO);
+  CHECK(post(g, BOB, later) == PHONE_ASK);                            // ANN went quiet: BOB may ask
+  CHECK(post(g, ANN, later) == PHONE_NO);
 }
 
 static void theQuestionStaysWhileThePhoneKeepsPosting() {
   // The board may be asleep, and a sleeping board shows no question: the phone must not lose its turn for that.
   PhoneGate g;
   uint32_t t = 1000;
-  for (int i = 0; i < 20; i++, t += 15000) CHECK(g.post(ANN, t) == PHONE_ASK);
+  for (int i = 0; i < 20; i++, t += 15000) CHECK(post(g, ANN, t) == PHONE_ASK);
   CHECK(g.asking(t) == ANN);
   g.answer(g.asker, true, t);
-  CHECK(g.post(ANN, t + 1) == PHONE_OK);
+  CHECK(post(g, ANN, t + 1) == PHONE_OK);
 }
 
 static void theQuestionGoesAwayWhenThePhoneStopsPosting() {
   PhoneGate g;
-  CHECK(g.post(ANN, 1000) == PHONE_ASK);
+  CHECK(post(g, ANN, 1000) == PHONE_ASK);
   CHECK(g.asking(1000 + PHONE_ASK_MS - 1) == ANN);
   CHECK(g.asking(1000 + PHONE_ASK_MS + 1) == 0);
   g.answer(ANN, true, 1000 + PHONE_ASK_MS + 2);             // a late tap allows nothing
-  CHECK(g.post(ANN, 1000 + PHONE_ASK_MS + 3) == PHONE_ASK);          // the phone has to ask again
+  CHECK(post(g, ANN, 1000 + PHONE_ASK_MS + 3) == PHONE_ASK);          // the phone has to ask again
 }
 
 static void severalRefusedPhonesAllStayRefused() {
   // One refusal slot would let two phones take turns to bring the question back.
   PhoneGate g;
   uint32_t t = 1000;
-  for (uint32_t a = 1; a <= PHONE_REFUSED_MAX; a++, t += 1000) {
-    CHECK(g.post(a, t) == PHONE_ASK);
+  for (uint32_t a = 1; a <= PHONE_REFUSED_MAX; a++, t += PHONE_QUIET_MS + 1) {
+    CHECK(post(g, a, t) == PHONE_ASK);
     g.answer(g.asker, false, t);
   }
-  for (uint32_t a = 1; a <= PHONE_REFUSED_MAX; a++) CHECK(g.post(a, t) == PHONE_NO);
+  for (uint32_t a = 1; a <= PHONE_REFUSED_MAX; a++) CHECK(post(g, a, t) == PHONE_NO);
   CHECK(g.asking(t) == 0);
-  CHECK(g.post(ANN, t) == PHONE_ASK);                  // one more refusal than there are slots:
+  CHECK(post(g, ANN, t) == PHONE_ASK);                  // one more refusal than there are slots:
   g.answer(g.asker, false, t);
-  CHECK(g.post(ANN, t + 1) == PHONE_NO);               // the new one is kept,
-  CHECK(g.post(1, t + 2) == PHONE_ASK);                // and the oldest is forgotten
+  CHECK(post(g, ANN, t + 1) == PHONE_NO);               // the new one is kept,
+  CHECK(post(g, 1, t + PHONE_QUIET_MS + 2) == PHONE_ASK);   // and the oldest is forgotten
 }
 
 static void anAnswerCountsOnlyForThePhoneTheScreenShowed() {
   // The first phone goes away and a second takes the question just before the user taps Allow.
   PhoneGate g;
-  CHECK(g.post(ANN, 1000) == PHONE_ASK);
+  CHECK(post(g, ANN, 1000) == PHONE_ASK);
   uint32_t t = 1000 + PHONE_ASK_MS + 1;
-  CHECK(g.post(BOB, t) == PHONE_ASK);
+  CHECK(post(g, BOB, t) == PHONE_ASK);
   g.answer(ANN, true, t + 1);                          // the screen still showed ANN
-  CHECK(g.post(BOB, t + 2) == PHONE_ASK);              // BOB is not allowed by that tap
-  CHECK(g.post(ANN, t + 2) == PHONE_NO);
+  CHECK(post(g, BOB, t + 2) == PHONE_ASK);              // BOB is not allowed by that tap
+  CHECK(post(g, ANN, t + 2) == PHONE_NO);
+}
+
+static void aCopiedAddressIsNotEnough() {
+  // Any device on the hotspot can give itself the allowed phone's address. It does not have the key.
+  PhoneGate g;
+  CHECK(post(g, ANN, 1000) == PHONE_ASK);
+  uint32_t give = 7;
+  CHECK(g.post(ANN, 0, 1500, 555, &give) == PHONE_NO);  // a copy of the asking phone's address:
+  CHECK(give == 0);                                    // it gets no key,
+  g.answer(ANN, true, 2000);
+  CHECK(g.post(ANN, 0, 3000, 556, &give) == PHONE_NO);  // and no place after the Allow
+  CHECK(g.post(ANN, 555, 3000, 557, &give) == PHONE_NO);
+  CHECK(give == 0);
+  CHECK(post(g, ANN, 4000) == PHONE_OK);               // the real phone still has its place
+}
+
+static void theKeyIsGivenOnlyOnce() {
+  PhoneGate g;
+  uint32_t give = 0;
+  CHECK(g.post(ANN, 0, 1000, 4242, &give) == PHONE_ASK);
+  CHECK(give == 4242);
+  CHECK(g.post(ANN, 4242, 2000, 4243, &give) == PHONE_ASK);
+  CHECK(give == 0);
+}
+
+static void aRefusalGivesTheBoardAPause() {
+  // A device with many addresses must not bring the question back right after each Refuse.
+  PhoneGate g;
+  CHECK(post(g, ANN, 1000) == PHONE_ASK);
+  g.answer(ANN, false, 2000);
+  CHECK(post(g, BOB, 2001) == PHONE_NO);
+  CHECK(g.asking(2001) == 0);
+  CHECK(post(g, BOB, 2000 + PHONE_QUIET_MS - 1) == PHONE_NO);
+  CHECK(post(g, BOB, 2000 + PHONE_QUIET_MS + 1) == PHONE_ASK);
 }
 
 static void resetForgetsEveryPhone() {
   PhoneGate g;
-  g.post(ANN, 1000);
+  post(g, ANN, 1000);
   g.answer(g.asker, true, 2000);
-  CHECK(g.post(ANN, 3000) == PHONE_OK);
+  CHECK(post(g, ANN, 3000) == PHONE_OK);
   g.reset();
-  CHECK(g.post(ANN, 4000) == PHONE_ASK);               // the allowed phone has to ask again
+  CHECK(post(g, ANN, 4000) == PHONE_ASK);               // the allowed phone has to ask again
 }
 
 static void theClockWrapDoesNotBreakTheRules() {
   PhoneGate g;
   uint32_t t = 0xFFFFFF00u;                            // just before millis() wraps to 0
-  g.post(ANN, t);
+  post(g, ANN, t);
   g.answer(g.asker, true, t + 10);
-  CHECK(g.post(ANN, t + 0x200) == PHONE_OK);           // after the wrap
-  CHECK(g.post(BOB, t + 0x300) == PHONE_NO);
+  CHECK(post(g, ANN, t + 0x200) == PHONE_OK);           // after the wrap
+  CHECK(post(g, BOB, t + 0x300) == PHONE_NO);
 }
 
 static void addressZeroIsNeverAllowed() {
   PhoneGate g;
-  CHECK(g.post(0, 1000) == PHONE_NO);                  // 0 means "no phone" inside the gate
+  CHECK(post(g, 0, 1000) == PHONE_NO);                  // 0 means "no phone" inside the gate
   g.answer(g.asker, true, 2000);
-  CHECK(g.post(0, 3000) == PHONE_NO);
+  CHECK(post(g, 0, 3000) == PHONE_NO);
 }
 
 static const Test TESTS[] = {
@@ -137,6 +182,9 @@ static const Test TESTS[] = {
   {"phone gate: the question goes away when the phone stops posting", theQuestionGoesAwayWhenThePhoneStopsPosting},
   {"phone gate: several refused phones all stay refused", severalRefusedPhonesAllStayRefused},
   {"phone gate: an answer counts only for the phone the screen showed", anAnswerCountsOnlyForThePhoneTheScreenShowed},
+  {"phone gate: a copied address is not enough", aCopiedAddressIsNotEnough},
+  {"phone gate: the key is given only once", theKeyIsGivenOnlyOnce},
+  {"phone gate: a refusal gives the board a pause", aRefusalGivesTheBoardAPause},
   {"phone gate: reset forgets every phone", resetForgetsEveryPhone},
   {"phone gate: the clock wrap does not break the rules", theClockWrapDoesNotBreakTheRules},
   {"phone gate: address 0 is never allowed", addressZeroIsNeverAllowed},

@@ -16,34 +16,37 @@
 #include <SD.h>
 #include <lwip/sockets.h>
 
-// A view of the connection that stops handing out request bytes at the limits in reqguard.h.
-class GuardClient : public WiFiClient {
+// Hands a request that ReqGuard has collected and checked to the web server library. The library reads
+// from the buffer only, so it can not wait for, or be surprised by, anything on the network.
+class BufClient : public WiFiClient {
+  const ReqGuard &req;
+  size_t pos = 0;
 public:
-  ReqGuard guard;
-  explicit GuardClient(const WiFiClient &c) : WiFiClient(c) {}
-  int available() override {
-    int real = max(0, WiFiClient::available());
-    size_t room = guard.room((size_t)real);
-    if (real > 0 && room == 0) guard.tripped = true;     // more bytes wait than the limit leaves room for
-    return (int)room;
-  }
-  int read() override {
-    if (guard.tripped || WiFiClient::available() <= 0) return -1;
-    int c = WiFiClient::peek();
-    if (c < 0) return -1;
-    if (!guard.take(c)) { Stream::_timeout = 0; return -1; }   // do not make the library wait for bytes it will never get
-    return WiFiClient::read();
-  }
+  BufClient(const WiFiClient &c, const ReqGuard &r) : WiFiClient(c), req(r) { Stream::_timeout = 0; }   // the end of the buffer is the end: no timed wait
+  int available() override { return (int)(req.len - pos); }
+  int peek() override { return pos < req.len ? (uint8_t)req.buf[pos] : -1; }
+  int read() override { return pos < req.len ? (uint8_t)req.buf[pos++] : -1; }
   int read(uint8_t *buf, size_t size) override {
-    size_t n = 0;
-    for (int c; n < size && (c = read()) >= 0;) buf[n++] = (uint8_t)c;
+    size_t n = min(size, req.len - pos);
+    memcpy(buf, req.buf + pos, n);
+    pos += n;
     return n ? (int)n : -1;
   }
 };
 
-// The plain web server with the request limits. handleClient() is the library's own loop, with one change:
-// the request is parsed through a GuardClient, and a request that passes a limit gets a 413 and no handler.
+#define REQ_WAIT_MS 2000     // a whole request must arrive within this time of its first byte
+
+// The plain web server with the request limits of reqguard.h. handleClient() follows the library's own
+// loop, with one change: the request is collected and checked first, and the library parses the copy.
 class GuardedServer : public WebServer {
+  ReqGuard req;
+  uint32_t firstByteMs = 0;
+  void drop() {
+    _currentClient = WiFiClient();
+    _currentStatus = HC_NONE;
+    _currentUpload.reset();
+    _currentRaw.reset();
+  }
 public:
   using WebServer::WebServer;
   void handleClient() override {
@@ -52,29 +55,28 @@ public:
       if (!_currentClient) return;
       _currentStatus = HC_WAIT_READ;
       _statusChange = millis();
+      req.reset();
     }
-    bool keep = false;
-    if (_currentClient.connected() && _currentStatus == HC_WAIT_READ) {
-      if (_currentClient.available()) {
-        GuardClient g(_currentClient);
-        bool parsed = _parseRequest(g);
-        if (g.guard.tripped) {
-          _currentClient.print("HTTP/1.1 413 Payload Too Large\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
-        } else if (parsed) {
-          _currentClient.setTimeout(HTTP_MAX_SEND_WAIT / 1000);
-          _contentLength = CONTENT_LENGTH_NOT_SET;
-          _handleRequest();
-        }
-      } else if (millis() - _statusChange <= HTTP_MAX_DATA_WAIT) {
-        keep = true;
+    if (!_currentClient.connected() && !_currentClient.available()) { drop(); return; }
+    if (req.len == 0) firstByteMs = millis();
+    ReqState st = req.state;
+    while (st == REQ_MORE && _currentClient.available() > 0) st = req.feed(_currentClient.read());
+    if (st == REQ_MORE) {                                  // come back on the next pass: never block here
+      uint32_t waited = millis() - (req.len ? firstByteMs : _statusChange);
+      if (waited > (req.len ? REQ_WAIT_MS : HTTP_MAX_DATA_WAIT)) drop();
+      return;
+    }
+    if (st == REQ_BAD) {
+      _currentClient.print("HTTP/1.1 413 Payload Too Large\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+    } else {
+      BufClient b(_currentClient, req);
+      if (_parseRequest(b)) {
+        _currentClient.setTimeout(HTTP_MAX_SEND_WAIT / 1000);
+        _contentLength = CONTENT_LENGTH_NOT_SET;
+        _handleRequest();
       }
     }
-    if (!keep) {
-      _currentClient = WiFiClient();
-      _currentStatus = HC_NONE;
-      _currentUpload.reset();
-      _currentRaw.reset();
-    }
+    drop();
   }
 };
 
@@ -296,22 +298,26 @@ static uint32_t sslPeer(httpd_req_t *req) {
 // The phone's map page posts its GPS position here so the board can use it (map, radar, mesh sharing).
 // The position is used only after the board's user has allowed this phone on the board's screen.
 static esp_err_t sslPos(httpd_req_t *req) {
-  char body[96], a[24] = "", b[24] = "", c[12] = "";
+  char body[96], a[24] = "", b[24] = "", c[12] = "", k[12] = "";
   int len = req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1;
   int r = len > 0 ? httpd_req_recv(req, body, len) : 0;
-  char reply[64] = "{\"ok\":false}";
+  char reply[80] = "{\"ok\":false}";
   if (r > 0) {
     body[r] = 0;
     bool hasLat = httpd_query_key_value(body, "lat", a, sizeof(a)) == ESP_OK;
     bool hasLon = httpd_query_key_value(body, "lon", b, sizeof(b)) == ESP_OK;
     httpd_query_key_value(body, "acc", c, sizeof(c));
+    httpd_query_key_value(body, "key", k, sizeof(k));
     double lat = atof(a), lon = atof(b);
     if (hasLat && hasLon && webPosOk(lat, lon)) {
       uint32_t peer = sslPeer(req);
-      switch (gpsPhonePost(peer, lat, lon, (float)atof(c))) {
+      uint32_t give = 0;
+      PhonePost post = gpsPhonePost(peer, strtoul(k, nullptr, 10), lat, lon, (float)atof(c), &give);
+      switch (post) {
         case PHONE_OK:  strcpy(reply, "{\"ok\":true}"); break;
         // The board's screen names the phone by this address, so the phone page shows it too.
-        case PHONE_ASK: snprintf(reply, sizeof(reply), "{\"ok\":false,\"ask\":\"%s\"}", IPAddress(peer).toString().c_str()); break;
+        // "key" is in the first reply only: the phone sends it back with each later post.
+        case PHONE_ASK: snprintf(reply, sizeof(reply), "{\"ok\":false,\"ask\":\"%s\",\"key\":%lu}", IPAddress(peer).toString().c_str(), (unsigned long)give); break;
         case PHONE_NO:  strcpy(reply, "{\"ok\":false,\"no\":true}"); break;
       }
     }

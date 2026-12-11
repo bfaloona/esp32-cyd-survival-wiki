@@ -1840,7 +1840,8 @@ static void phoneAskCheck(uint32_t now) {
   uint32_t addr = gpsPhoneAsking();
   if (screen == SC_PHONEASK) {
     if (addr != phoneAskAddr) phoneAskEnd();           // the phone went away
-    else if (sleeping || now - phoneAskShownMs > 60000) { gpsPhoneAnswer(phoneAskAddr, false); phoneAskEnd(); }
+    else if (sleeping) phoneAskEnd();                  // no answer: it shows again when the screen is on
+    else if (now - phoneAskShownMs > 60000) { gpsPhoneAnswer(phoneAskAddr, false); phoneAskEnd(); }
     return;
   }
   if (!addr || sleeping || screen == SC_ALARM || screen == SC_LIGHT) return;   // the phone keeps asking: it shows later
@@ -2329,8 +2330,13 @@ static void onButton(uint16_t id) {
     case B_ALARM_CYCLE: tbIdx = (tbIdx + 1) % 5; prefs.putUChar("tb", tbIdx); alarmDay = -1; drawClock(); updateClock(); break;
     case B_ALARM_OK: alarmEnd(false); break;
     case B_ALARM_SNOOZE: alarmEnd(true); break;
-    case B_PHONE_OK: gpsPhoneAnswer(phoneAskAddr, true); phoneAskEnd(); break;
-    case B_PHONE_NO: gpsPhoneAnswer(phoneAskAddr, false); phoneAskEnd(); break;
+    case B_PHONE_OK:
+    case B_PHONE_NO:
+      // The question takes the screen with no warning: a tap aimed at the screen before must not answer it.
+      if (millis() - phoneAskShownMs < 1500) { redraw(); break; }
+      gpsPhoneAnswer(phoneAskAddr, id == B_PHONE_OK);
+      phoneAskEnd();
+      break;
     case B_LOST: lostFromTriage = false; screen = SC_LOST; redraw(); break;
     case B_GOTO: gotoFrom = SC_WHERE; screen = SC_GOTO; redraw(); break;
     case B_CLOCK: screen = SC_CLOCK; redraw(); break;

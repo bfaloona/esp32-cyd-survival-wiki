@@ -7,10 +7,11 @@ static portMUX_TYPE phoneMux = portMUX_INITIALIZER_UNLOCKED;
 
 static PhoneGate phoneGate;                          // guarded by phoneMux
 
-PhonePost gpsPhonePost(uint32_t addr, double lat, double lon, float accM) {
+PhonePost gpsPhonePost(uint32_t addr, uint32_t key, double lat, double lon, float accM, uint32_t *give) {
+  uint32_t fresh = esp_random();                     // outside the lock: it may wait for the random source
   portENTER_CRITICAL(&phoneMux);
   uint32_t now = millis();
-  PhonePost r = phoneGate.post(addr, now);
+  PhonePost r = phoneGate.post(addr, key, now, fresh, give);
   if (r == PHONE_OK) {
     phoneFix.lat = lat; phoneFix.lon = lon; phoneFix.acc = accM;
     phoneFix.ms = now | 1;                           // never 0, 0 means "never"

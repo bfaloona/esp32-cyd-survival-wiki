@@ -96,16 +96,27 @@ fetch('/maps/center.txt').then(function(r){if(!r.ok)throw 0;return r.text()}).th
 }).catch(function(){info.textContent='No maps on the SD card';say('No maps found. Make them with scripts/get-map-tiles.ps1 and copy the maps folder to the card.')});
 // Share this phone's GPS with the board: the board then uses it for its own map dot, radar and mesh position sharing.
 var watchId=null,lastSend=0,lastPos=null,keep=null,wake=null;
+// gate: what the board said about this phone ('' = it uses the position). The key is the board's proof
+// that later posts come from the phone it asked about; it must outlive a page reload.
+var gate='',key='0';try{key=sessionStorage.getItem('poskey')||'0'}catch(e){}
+function shareLabel(){var b=document.getElementById('share');
+  b.className=gate?'':'on';b.innerHTML='&#128225; '+(gate==='ask'?'Waiting for the board':gate==='no'?'Not used by the board':'Sharing')}
+function gateSay(t){msg.textContent=t;msg.style.display='block'}
 function sendPos(p,force){
   lastPos=p;var now=Date.now();if(!force&&now-lastSend<4000)return;lastSend=now;
   fetch('/api/pos',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
-    body:'lat='+p.coords.latitude.toFixed(6)+'&lon='+p.coords.longitude.toFixed(6)+'&acc='+Math.round(p.coords.accuracy||0)}).then(function(r){return r.json()}).then(function(j){
-    if(j.ask)say('The board asks about phone '+j.ask+'. Tap Allow on the board if it shows that number.');
-    else if(j.no)say('The board does not use this phone\'s GPS: it was refused, or another phone is sharing. Wi-Fi off and on at the board starts again.')}).catch(function(){})}
+    body:'lat='+p.coords.latitude.toFixed(6)+'&lon='+p.coords.longitude.toFixed(6)+'&acc='+Math.round(p.coords.accuracy||0)+'&key='+key}).then(function(r){return r.json()}).then(function(j){
+    if(watchId===null)return;
+    if(j.key){key=String(j.key);try{sessionStorage.setItem('poskey',key)}catch(e){}}
+    var was=gate;gate=j.ok?'':j.ask?'ask':'no';
+    if(j.ask)gateSay('The board asks about phone '+j.ask+'. Tap Allow on the board if it shows that number.');
+    else if(j.no)gateSay('The board does not use this phone\'s GPS: it was refused, or another phone is sharing. Wi-Fi off and on at the board starts again.');
+    else if(was)say('');
+    shareLabel()}).catch(function(){})}
 function toggleShare(){
   var b=document.getElementById('share');
   if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;clearInterval(keep);if(wake){try{wake.release()}catch(e){}wake=null}
-    b.className='';b.innerHTML='&#128225; Share GPS';say('Stopped sharing.');return}
+    gate='';b.className='';b.innerHTML='&#128225; Share GPS';say('Stopped sharing.');return}
   if(location.protocol==='http:'){
     say('Opening the secure page. Your phone will warn about the certificate: choose Advanced, then Continue. You only do this once.');
     setTimeout(function(){location.href='https://'+location.hostname+'/map?share=1'},2500);return}
@@ -113,8 +124,7 @@ function toggleShare(){
   say('Asking the phone for its location. Keep this page open while sharing.');
   watchId=navigator.geolocation.watchPosition(function(p){
     me={lat:p.coords.latitude,lon:p.coords.longitude};sendPos(p,false);
-    var b2=document.getElementById('share');b2.className='on';b2.innerHTML='&#128225; Sharing';
-    say('');draw()},
+    shareLabel();if(!gate)say('');draw()},
     function(e){
       // No fix now: forget the last position, so the timer below does not post an old one as current. The
       // watch stays on (unless the phone refused), and sharing goes on when the phone has a fix again.
