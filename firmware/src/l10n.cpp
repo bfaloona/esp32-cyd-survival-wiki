@@ -4,47 +4,27 @@
 #include "config.h"
 #include "utf8.h"
 #include "thai_font_data.h"
-#include "th_strings.h"
+#include "th_lookup.h"
 
 extern L10nTft tft;
 
 // ---------- English -> Thai lookup ----------
 
-static const char *findStr(const char *s) {
-  int lo = 0, hi = TH_STR_N - 1;
-  while (lo <= hi) {
-    int m = (lo + hi) / 2;
-    int c = strcmp(TH_STR[m].en, s);
-    if (c == 0) return TH_STR[m].th;
-    if (c < 0) lo = m + 1; else hi = m - 1;
-  }
-  return nullptr;
-}
+bool l10nIsThai(const char *s) { return thIsThai(s); }
 
-bool l10nIsThai(const char *s) {
-  for (; *s; s++) if ((uint8_t)*s >= 0x80) return true;
-  return false;
-}
-
-// "6 arts." has no entry of its own, but " arts." does: keep the count and translate the end.
 const char *l10nTr(const char *s) {
   if (!s || !*s) return s;
   if (l10nIsThai(s)) return s;
-  const char *t = findStr(s);
+  const char *t = thFind(s);
   if (t) return t;
   static String out;
-  for (const char *p = s + 1; *p; p++) {
-    if (*p != ' ') continue;
-    bool count = true;
-    for (const char *q = s; q < p; q++) if (!isdigit((uint8_t)*q) && *q != '.' && *q != ',') { count = false; break; }
-    if (!count) break;
-    const char *tail = findStr(p);
-    if (tail) { out = String(s).substring(0, p - s); out += tail; return out.c_str(); }
-  }
+  const char *tail = nullptr;
+  const char *p = thCountTail(s, tail);              // "6 arts.": keep the count and translate the end
+  if (p) { out = String(s).substring(0, p - s); out += tail; return out.c_str(); }
   return s;
 }
 
-bool l10nHas(const char *s) { return s && (l10nIsThai(s) || findStr(s) != nullptr); }
+bool l10nHas(const char *s) { return s && (l10nIsThai(s) || thFind(s) != nullptr); }
 bool l10nActive() { return true; }
 bool l10nBegin() { return true; }
 
