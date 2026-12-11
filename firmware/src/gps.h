@@ -2,19 +2,8 @@
 // Enabled when PIN_GPS_RX >= 0 (see config.h). Tracked in issue #12.
 #pragma once
 #include <Arduino.h>
+#include "nmea.h"   // GpsFix and the sentence parser
 
-struct GpsFix {
-  bool     valid;      // a position fix is currently held
-  double   lat, lon;   // degrees, south and west negative
-  float    altM;       // metres above sea level
-  float    speedKmh;
-  uint8_t  sats;       // satellites used
-  uint32_t fixMs;      // millis() of the last good fix, 0 = never
-  uint32_t sentences;  // valid NMEA sentences seen (0 = no GPS module talking)
-  bool     phone;      // the position came from the phone browser, not a GPS module
-  float    courseDeg;  // last direction of travel (true north = 0), only updated while moving
-  uint32_t courseMs;   // millis() of that course, 0 = no course yet
-};
 
 void gpsBegin();                     // call once from setup()
 void gpsLoop();                      // call from loop(): reads whatever has arrived
