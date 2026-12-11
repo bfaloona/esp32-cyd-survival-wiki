@@ -23,15 +23,23 @@ bool mapsPutLine(Out &f, const char *line, int len, size_t cap) {
   return len > 0 && (size_t)len < cap && f.print(line) == (size_t)len;
 }
 
-// True when the file on the card has `bytes` bytes. The card buffers a write, so a failed write can pass
-// print() and show only after close(): the size on the card is the proof that the data arrived.
+// The size of a file on the card, 0 when there is none. Read through a file opened for reading: the size
+// of a file that the open itself has just made is not set by the SD library.
 template <class Card>
-bool mapsFileHas(Card &card, const char *path, size_t bytes) {
+size_t mapsFileSize(Card &card, const char *path) {
+  if (!card.exists(path)) return 0;
   auto f = card.open(path, "r");
-  if (!f) return false;
+  if (!f) return 0;
   size_t have = f.size();
   f.close();
-  return have == bytes;
+  return have;
+}
+
+// True when the file is on the card with `bytes` bytes. The card buffers a write, so a failed write can
+// pass print() and show only after close(): the size on the card is the proof that the data arrived.
+template <class Card>
+bool mapsFileHas(Card &card, const char *path, size_t bytes) {
+  return card.exists(path) && mapsFileSize(card, path) == bytes;
 }
 
 // Writes the whole waypoint list to the card, one "name<TAB>lat<TAB>lon" line each. False when the list
@@ -58,16 +66,13 @@ bool wpWrite(Card &card, const Waypoint *w, int n) {
 template <class Card>
 bool trkAppend(Card &card, double lat, double lon) {
   if (!mapsFolderReady(card)) return false;
+  size_t bytes = mapsFileSize(card, F_TRACK);
+  if (bytes >= TRACK_FILE_MAX) return false;
   auto f = card.open(F_TRACK, "a");
   if (!f) return false;
-  bool ok = false;
-  size_t bytes = f.size();
-  if (bytes < TRACK_FILE_MAX) {
-    char line[40];
-    int len = snprintf(line, sizeof(line), "%.6f,%.6f\n", lat, lon);
-    ok = mapsPutLine(f, line, len, sizeof(line));
-    bytes += len;
-  }
+  char line[40];
+  int len = snprintf(line, sizeof(line), "%.6f,%.6f\n", lat, lon);
+  bool ok = mapsPutLine(f, line, len, sizeof(line));
   f.close();
-  return ok && mapsFileHas(card, F_TRACK, bytes);
+  return ok && mapsFileHas(card, F_TRACK, bytes + len);
 }

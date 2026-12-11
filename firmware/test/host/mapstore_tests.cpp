@@ -11,8 +11,9 @@
 struct FakeFile {
   std::string *data = nullptr;
   bool full = false, lost = false;
+  bool madeNow = false;     // the open made the file: the real library then gives a size that means nothing
   explicit operator bool() const { return data != nullptr; }
-  size_t size() const { return data->size(); }
+  size_t size() const { return madeNow ? 999999 : data->size(); }
   size_t print(const char *s) {
     if (full) return 0;
     if (!lost) *data += s;
@@ -41,8 +42,9 @@ struct FakeCard {
     std::string p(path), folder = p.substr(0, p.rfind('/'));
     if (!folder.empty() && !folders.count(folder)) return {};
     if (mode[0] == 'r' && !files.count(p)) return {};
+    bool madeNow = !files.count(p);
     if (mode[0] == 'w') files[p] = "";
-    return {&files[p], full, lost};
+    return {&files[p], full, lost, madeNow};
   }
 };
 
