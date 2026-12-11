@@ -19,7 +19,8 @@ const env = {
   setInterval: (f) => { timers.push(f); return timers.length; }, clearInterval: (id) => { timers[id - 1] = null; },
   setTimeout: () => 0, say: (t) => { msg.textContent = t; }, draw: () => {}, me: null, Date, Math,
 };
-new Function(...Object.keys(env), src.slice(a, b) + '\nreturn toggleShare;')(...Object.values(env))();
+const toggle = new Function(...Object.keys(env), src.slice(a, b) + '\nreturn toggleShare;')(...Object.values(env));
+toggle();
 const tick = () => timers.forEach(f => f && f());
 ok({ coords: { latitude: 47.5, longitude: -122.3, accuracy: 8 } });
 tick();
@@ -54,5 +55,19 @@ const settle = () => new Promise(r => setImmediate(r));
   reply = { ok: true };
   tick(); await settle();
   check('after Allow the button says Sharing and the message is gone', btn.innerHTML.indexOf('Sharing') >= 0 && msg.textContent === '');
+  // A reply that arrives after the location error must not put "Sharing" back on the button.
+  tick();                                                  // a post is on its way
+  err({ code: 3, message: 'Timeout expired' });
+  await settle();
+  check('a late reply does not say Sharing after an error (' + btn.innerHTML + ')', btn.innerHTML.indexOf('Sharing') < 0);
+  ok({ coords: { latitude: 47.6, longitude: -122.3, accuracy: 8 } });
+  await settle();
+  check('the button says Sharing after the next fix', btn.innerHTML.indexOf('Sharing') >= 0);
+  // A reply that arrives after the user stopped sharing still holds the only copy of a new key.
+  reply = { ok: false, ask: '192.168.4.2', key: 888 };
+  tick();                                                  // a post is on its way
+  toggle();                                                // the user stops sharing
+  await settle();
+  check('a key that arrives after Stop is kept', store.poskey === '888');
   process.exit(fail);
 })();

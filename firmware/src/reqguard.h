@@ -80,6 +80,9 @@ struct ReqGuard {
       // A CR without its LF, or a LF without its CR, would let the library split the lines another way.
       bool afterCr = len > 0 && buf[len - 1] == '\r';
       if ((c == '\n') != afterCr) return state = REQ_BAD;
+      // The library's text functions stop at a 0 byte, and it skips a vertical tab or a form feed that
+      // header() does not. No real request line or header holds a control byte other than a tab.
+      if ((c < 0x20 && c != '\t' && c != '\r' && c != '\n') || c == 0x7f) return state = REQ_BAD;
     }
     buf[len++] = (char)c;
     if (!headEnd) {

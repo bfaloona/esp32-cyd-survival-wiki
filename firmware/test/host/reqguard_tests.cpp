@@ -56,6 +56,9 @@ static void aMultipartBodyIsRefused() {
   // No page sends one, and the library's multipart reader loops without end on a body that is cut short.
   CHECK(feed("POST / HTTP/1.1\r\nContent-Type: multipart/form-data; boundary=x\r\nContent-Length: 10\r\n\r\n") == REQ_BAD);
   CHECK(feed("POST / HTTP/1.1\r\ncontent-type:  Multipart/form-data; boundary=x\r\n\r\n") == REQ_BAD);
+  // The library skips a vertical tab or a form feed in front of the value, so the check must not read past them.
+  CHECK(feed("POST / HTTP/1.1\r\nContent-Type:\x0bmultipart/form-data; boundary=x\r\nContent-Length: 5\r\n\r\n--x\r\n") == REQ_BAD);
+  CHECK(feed("POST / HTTP/1.1\r\nContent-Type:\x0cmultipart/form-data; boundary=x\r\nContent-Length: 5\r\n\r\n--x\r\n") == REQ_BAD);
 }
 
 static void headersTheLibraryWouldReadAnotherWayAreRefused() {
@@ -67,6 +70,10 @@ static void headersTheLibraryWouldReadAnotherWayAreRefused() {
   CHECK(feed("POST / HTTP/1.1\r\nContent-Length: 5x\r\n\r\nhello") == REQ_BAD);
   CHECK(feed("POST / HTTP/1.1\r\nContent-Length: -5\r\n\r\nhello") == REQ_BAD);
   CHECK(feed("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n") == REQ_BAD);
+  // The library's text functions stop at a 0 byte: it would end the headers at this line.
+  CHECK(feed(std::string("POST / HTTP/1.1\r\nA\0B: c\r\nContent-Length: 2\r\n\r\nhi", 48)) == REQ_BAD);
+  CHECK(feed("GET /a\tb HTTP/1.1\r\nX:\ty\r\n\r\n") == REQ_READY);   // a tab is ordinary
+  CHECK(feed(HEAD + "Content-Length: 3\r\n\r\n" + std::string("\x01\x00\x0b", 3)) == REQ_READY);   // the body may hold any byte
 }
 
 static void nothingIsTakenAfterTheVerdict() {

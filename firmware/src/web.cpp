@@ -316,7 +316,7 @@ static esp_err_t sslPos(httpd_req_t *req) {
       switch (post) {
         case PHONE_OK:  strcpy(reply, "{\"ok\":true}"); break;
         // The board's screen names the phone by this address, so the phone page shows it too.
-        // "key" is in the first reply only: the phone sends it back with each later post.
+        // "key" is not 0 only when the board made a new one: the phone sends it back with each later post.
         case PHONE_ASK: snprintf(reply, sizeof(reply), "{\"ok\":false,\"ask\":\"%s\",\"key\":%lu}", IPAddress(peer).toString().c_str(), (unsigned long)give); break;
         case PHONE_NO:  strcpy(reply, "{\"ok\":false,\"no\":true}"); break;
       }

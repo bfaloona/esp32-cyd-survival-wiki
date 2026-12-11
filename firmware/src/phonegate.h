@@ -44,8 +44,8 @@ struct PhoneGate {
   }
 
   // A phone at `addr` posted a position with the key it holds (0 = none). `fresh` is a new random key,
-  // not 0. *give is set to the key the phone must send from now on, or to 0: a phone gets its key once,
-  // in the reply to its first post, so a device that copies the address later does not get it.
+  // not 0. *give is set to the key the phone must send from now on, or to 0: a phone gets a key only
+  // while the board asks about it, so a device that copies the address after the Allow does not get it.
   PhonePost post(uint32_t addr, uint32_t key, uint32_t nowMs, uint32_t fresh, uint32_t *give) {
     *give = 0;
     expire(nowMs);
@@ -56,7 +56,11 @@ struct PhoneGate {
       return PHONE_OK;
     }
     if (asker) {
-      if (addr != asker || key != secret) return PHONE_NO;
+      if (addr != asker) return PHONE_NO;
+      // A wrong key here is most often the asking phone itself: the reply with its key was lost, or its
+      // user opened a new tab. It gets a new key, or the board would ask about a phone that can never use
+      // the Allow. The cost: a device that copies the address while the board asks gets a key too.
+      if (key != secret) *give = secret = fresh ? fresh : 1;
       askMs = nowMs;                     // the question stays for as long as the phone keeps asking
       return PHONE_ASK;
     }

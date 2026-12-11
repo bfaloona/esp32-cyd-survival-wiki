@@ -38,7 +38,8 @@ var T=256,z=13,zmin=8,zmax=16,cx=0,cy=0,me=null,setting=false;
 var view=document.getElementById('view'),layer=document.getElementById('layer'),info=document.getElementById('info'),msg=document.getElementById('msg');
 function wp(lat,lon,zz){var n=T*Math.pow(2,zz),r=lat*Math.PI/180;return{x:(lon+180)/360*n,y:(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n}}
 function ll(x,y,zz){var n=T*Math.pow(2,zz);return{lon:x/n*360-180,lat:Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI}}
-function say(t){msg.textContent=t;msg.style.display=t?'block':'none';if(t)setTimeout(function(){msg.style.display='none'},7000)}
+var sayT=0;   // keep: the message stays until the next one (the board's question must stay readable)
+function say(t,keep){clearTimeout(sayT);msg.textContent=t;msg.style.display=t?'block':'none';if(t&&!keep)sayT=setTimeout(function(){msg.style.display='none'},7000)}
 // The board serves only a few connections at a time, so load tiles three at a time and retry any that fail.
 var queue=[],gen=0,busy=0;
 function fetchTile(im,g,tries){
@@ -98,40 +99,40 @@ fetch('/maps/center.txt').then(function(r){if(!r.ok)throw 0;return r.text()}).th
 var watchId=null,lastSend=0,lastPos=null,keep=null,wake=null;
 // gate: what the board said about this phone ('' = it uses the position). The key is the board's proof
 // that later posts come from the phone it asked about; it must outlive a page reload.
-var gate='',key='0';try{key=sessionStorage.getItem('poskey')||'0'}catch(e){}
+var gate='',key='0',noFix=false;try{key=sessionStorage.getItem('poskey')||'0'}catch(e){}
 function shareLabel(){var b=document.getElementById('share');
+  if(noFix){b.className='';b.innerHTML='&#128225; No GPS fix';return}   // a late reply must not put "Sharing" back
   b.className=gate?'':'on';b.innerHTML='&#128225; '+(gate==='ask'?'Waiting for the board':gate==='no'?'Not used by the board':'Sharing')}
-function gateSay(t){msg.textContent=t;msg.style.display='block'}
 function sendPos(p,force){
   lastPos=p;var now=Date.now();if(!force&&now-lastSend<4000)return;lastSend=now;
   fetch('/api/pos',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
     body:'lat='+p.coords.latitude.toFixed(6)+'&lon='+p.coords.longitude.toFixed(6)+'&acc='+Math.round(p.coords.accuracy||0)+'&key='+key}).then(function(r){return r.json()}).then(function(j){
+    if(j.key){key=String(j.key);try{sessionStorage.setItem('poskey',key)}catch(e){}}   // first: the board gives a key once
     if(watchId===null)return;
-    if(j.key){key=String(j.key);try{sessionStorage.setItem('poskey',key)}catch(e){}}
     var was=gate;gate=j.ok?'':j.ask?'ask':'no';
-    if(j.ask)gateSay('The board asks about phone '+j.ask+'. Tap Allow on the board if it shows that number.');
-    else if(j.no)gateSay('The board does not use this phone\'s GPS: it was refused, or another phone is sharing. Wi-Fi off and on at the board starts again.');
+    if(j.ask)say('The board asks about phone '+j.ask+'. Tap Allow on the board if it shows that number.',1);
+    else if(j.no)say('The board does not use this phone\'s GPS: it was refused, or another phone is sharing. Wi-Fi off and on at the board starts again.',1);
     else if(was)say('');
     shareLabel()}).catch(function(){})}
 function toggleShare(){
   var b=document.getElementById('share');
   if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;clearInterval(keep);if(wake){try{wake.release()}catch(e){}wake=null}
-    gate='';b.className='';b.innerHTML='&#128225; Share GPS';say('Stopped sharing.');return}
+    gate='';noFix=false;b.className='';b.innerHTML='&#128225; Share GPS';say('Stopped sharing.');return}
   if(location.protocol==='http:'){
     say('Opening the secure page. Your phone will warn about the certificate: choose Advanced, then Continue. You only do this once.');
     setTimeout(function(){location.href='https://'+location.hostname+'/map?share=1'},2500);return}
   if(!navigator.geolocation){say('This browser can not give a location.');return}
   say('Asking the phone for its location. Keep this page open while sharing.');
   watchId=navigator.geolocation.watchPosition(function(p){
-    me={lat:p.coords.latitude,lon:p.coords.longitude};sendPos(p,false);
+    me={lat:p.coords.latitude,lon:p.coords.longitude};noFix=false;sendPos(p,false);
     shareLabel();if(!gate)say('');draw()},
     function(e){
       // No fix now: forget the last position, so the timer below does not post an old one as current. The
       // watch stays on (unless the phone refused), and sharing goes on when the phone has a fix again.
       lastPos=null;var b3=document.getElementById('share');
-      if(e&&e.code===1){navigator.geolocation.clearWatch(watchId);watchId=null;clearInterval(keep);b3.className='';b3.innerHTML='&#128225; Share GPS';
+      if(e&&e.code===1){noFix=false;navigator.geolocation.clearWatch(watchId);watchId=null;clearInterval(keep);b3.className='';b3.innerHTML='&#128225; Share GPS';
         say('The phone would not share its location ('+(e.message||'blocked')+').');return}
-      b3.className='';b3.innerHTML='&#128225; No GPS fix';
+      noFix=true;shareLabel();
       say('The phone has no location now. The board gets no position until the phone has one again.')},
     {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
   keep=setInterval(function(){if(lastPos)sendPos(lastPos,true)},15000);   // the board forgets a position after 45 s

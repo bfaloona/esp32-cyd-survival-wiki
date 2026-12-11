@@ -117,17 +117,31 @@ static void aCopiedAddressIsNotEnough() {
   // Any device on the hotspot can give itself the allowed phone's address. It does not have the key.
   PhoneGate g;
   CHECK(post(g, ANN, 1000) == PHONE_ASK);
-  uint32_t give = 7;
-  CHECK(g.post(ANN, 0, 1500, 555, &give) == PHONE_NO);  // a copy of the asking phone's address:
-  CHECK(give == 0);                                    // it gets no key,
   g.answer(ANN, true, 2000);
-  CHECK(g.post(ANN, 0, 3000, 556, &give) == PHONE_NO);  // and no place after the Allow
+  uint32_t give = 7;
+  CHECK(g.post(ANN, 0, 3000, 556, &give) == PHONE_NO);  // no place after the Allow,
+  CHECK(give == 0);                                    // and no key
   CHECK(g.post(ANN, 555, 3000, 557, &give) == PHONE_NO);
   CHECK(give == 0);
   CHECK(post(g, ANN, 4000) == PHONE_OK);               // the real phone still has its place
 }
 
-static void theKeyIsGivenOnlyOnce() {
+static void aPhoneThatLostItsKeyGetsANewOneWhileTheBoardAsks() {
+  // A reply can be lost on the way, and a new browser tab has no key. Without a new key the board would
+  // ask about a phone that can never use the Allow, and no other phone could ask.
+  PhoneGate g;
+  uint32_t give = 0;
+  CHECK(g.post(ANN, 0, 1000, 4242, &give) == PHONE_ASK);
+  CHECK(g.post(ANN, 0, 2000, 4243, &give) == PHONE_ASK);   // the first reply did not arrive
+  CHECK(give == 4243);
+  CHECK(g.asking(2000) == ANN);                            // the same question stays on the board
+  g.answer(ANN, true, 3000);
+  CHECK(g.post(ANN, 4242, 4000, 4244, &give) == PHONE_NO); // the old key is dead
+  CHECK(g.post(ANN, 4243, 4000, 4244, &give) == PHONE_OK);
+  CHECK(give == 0);
+}
+
+static void aPhoneWithTheRightKeyGetsNoNewOne() {
   PhoneGate g;
   uint32_t give = 0;
   CHECK(g.post(ANN, 0, 1000, 4242, &give) == PHONE_ASK);
@@ -183,7 +197,8 @@ static const Test TESTS[] = {
   {"phone gate: several refused phones all stay refused", severalRefusedPhonesAllStayRefused},
   {"phone gate: an answer counts only for the phone the screen showed", anAnswerCountsOnlyForThePhoneTheScreenShowed},
   {"phone gate: a copied address is not enough", aCopiedAddressIsNotEnough},
-  {"phone gate: the key is given only once", theKeyIsGivenOnlyOnce},
+  {"phone gate: a phone that lost its key gets a new one while the board asks", aPhoneThatLostItsKeyGetsANewOneWhileTheBoardAsks},
+  {"phone gate: a phone with the right key gets no new one", aPhoneWithTheRightKeyGetsNoNewOne},
   {"phone gate: a refusal gives the board a pause", aRefusalGivesTheBoardAPause},
   {"phone gate: reset forgets every phone", resetForgetsEveryPhone},
   {"phone gate: the clock wrap does not break the rules", theClockWrapDoesNotBreakTheRules},
