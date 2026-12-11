@@ -28,5 +28,6 @@ A photo of the screen with a short note is perfect. Open an issue at https://git
 - Screen labels: `l10n/th/strings.tsv` and `strings-titles.tsv` (English, a tab, then Thai) and `community/thai_ui_strings.json` (wins when both have an entry). The English must match the firmware text exactly. A `|` or a zero width space marks where a line may break between words. After a change run `powershell -File scripts/thai/build-thai-strings.ps1`, which rewrites `firmware/src/th_strings.h`.
 - Guides, titles, search index, diagrams and books: `l10n/th/sdcard/`, the same layout as `sdcard/`. Put a zero width space (U+200B) between Thai words so lines wrap at word ends.
 - Build the card: `powershell -File scripts/thai/build-thai-sdcard.ps1 -Out <folder> [-Pdfs <folder with the two PDFs>] [-Zip <file.zip>]`.
+- On macOS or Linux, run the two scripts above with [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell): type `pwsh -File` in place of `powershell -File`.
 - New letters or sizes: edit and run `scripts/thai/build_thai_font.py` (needs Python with uharfbuzz, freetype-py, fonttools, pillow).
 - The build flag is `LANG_TH`; the PlatformIO environments are `survival-wiki-28-th` and `survival-wiki-35-th`.
