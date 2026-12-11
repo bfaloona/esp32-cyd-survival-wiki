@@ -75,7 +75,7 @@ Works on the **2.8" Cheap Yellow Display (`ESP32-2432S028R`)** and the **3.5" Ho
 ### New in 1.4.0: Phone Chat, Offline Maps and "Heard by" (2.8" CYD firmware)
 - **Chat From Your Phone**: Join the `SurvivalWiki` hotspot and tap **Mesh chat** on the main page (or open `http://192.168.4.1/mesh`). Pick a name, tap a quick message or type your own, and the board sends it out to the other boards. You see messages as they arrive and who is nearby.
 - **"Heard by" Status**: Like "Read" on a phone. Under each message you send you see **Sent**, then **Heard by Sam, Alex** as other boards confirm they got it. The board's own Mesh screen shows "heard 2" beside your messages. Boards on older firmware can't confirm, so update every unit.
-- **Offline Maps**: USGS topo maps from the SD card. On a Windows PC, double-click `scripts/map-downloader.bat`: search for a place, pick a radius and zoom, check the size, and save straight to your SD card (US only, zoom 10 to 16). Prefer the command line? `scripts/get-map-tiles.ps1` does the same. Either way the tiles end up in a `maps` folder at the root of the card. Tap **Map** on the board to drag and zoom, or open `http://192.168.4.1/map` on your phone for pinch-zoom on a bigger screen.
+- **Offline Maps**: USGS topo maps from the SD card. On a Windows PC, double-click `scripts/map-downloader.bat`: search for a place, pick a radius and zoom, check the size, and save straight to your SD card (US only, zoom 10 to 16). Prefer the command line? `scripts/get-map-tiles.ps1` does the same. On macOS or Linux, run that script with [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell): `pwsh scripts/get-map-tiles.ps1 -North 39.0 -South 38.8 -East -76.9 -West -77.2`. Either way the tiles end up in a `maps` folder at the root of the card. Tap **Map** on the board to drag and zoom, or open `http://192.168.4.1/map` on your phone for pinch-zoom on a bigger screen.
 - **Your Position on the Phone Map**: Tap **My GPS**. Phones only share their location on secure pages, so the page switches to `https://192.168.4.1/map`. Your phone shows a one-time certificate warning, because the board makes its own certificate: choose **Advanced**, then **Continue**. You can also tap **Set my spot** and tap the map.
 - **Nearby and Distance**: **Near** on the Mesh screen lists boards with signal bars and a rough distance. It only works while the hotspot is **off**, because the signal listener stops phones from joining. Treat the distance as a rough guess.
 - **Nuclear Emergency Guides**: Three new guides in First Steps: get inside, stay inside, stay tuned; cleaning up after fallout; and how long to stay.
@@ -282,7 +282,7 @@ Each article file added to `sdcard/wiki/articles/` is referenced in `sdcard/wiki
 ---
 
 ## 🛠️ Building Firmware from Source (PlatformIO)
-Requirements: VS Code with PlatformIO extension (or `pio` CLI).
+Requirements: VS Code with PlatformIO extension (or `pio` CLI). The firmware builds the same way on Windows, macOS and Linux.
 ```bash
 cd firmware
 
