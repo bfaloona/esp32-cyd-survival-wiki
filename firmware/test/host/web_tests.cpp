@@ -44,6 +44,7 @@ static void qrEscapesTheWifiSeparators() {
   CHECK(qrEscape("SurvivalWiki") == "SurvivalWiki");
   CHECK(qrEscape("Cabin; North, Wing: \"A\"\\1") == "Cabin\\; North\\, Wing\\: \\\"A\\\"\\\\1");
   CHECK(qrEscape("") == "");
+  CHECK(qrEscape(std::string("a\0;b", 4)) == std::string("a\0\\;b", 5));   // a zero byte does not end the text
 }
 
 static void chatNameKeepsSafeCharacters() {
@@ -54,6 +55,7 @@ static void chatNameKeepsSafeCharacters() {
   CHECK(chatName("\xE0\xB8\x81Sam") == "Sam");                 // letters outside ASCII are dropped
   CHECK(chatName("") == "");
   CHECK(chatName("!!!") == "");
+  CHECK(chatName(std::string("A\0B", 3)) == "AB");            // a decoded %00 is dropped, the rest is kept
 }
 
 static void chatNameStopsAtTheLimit() {

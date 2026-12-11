@@ -201,10 +201,11 @@ bool meshQueueSend(const char *from, const char *text) {
 
 // Pass a packet on with one hop fewer, after a short random delay so boards don't all talk at once.
 static void relay(const MeshPkt &p, uint32_t now) {
-  if (p.ttl <= 1) return;                        // no hops left
+  MeshPkt out;
+  if (!meshRelayCopy(p, out)) return;            // no hops left
   for (auto &q : pend) {
     if (q.used) continue;
-    meshRelayCopy(p, q.p);
+    q.p = out;
     q.due = now + 30 + (esp_random() % 120);
     q.used = true;
     return;
