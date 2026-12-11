@@ -1,0 +1,67 @@
+// Text rules for the phone pages (escaping, the chat name, map file paths), with no Arduino or web server
+// code, so they also build for the host tests (firmware/test/host).
+// The functions that build text are templates on the string type: the firmware uses Arduino's String and
+// the tests use std::string. Both only need `+=` with a char and length().
+#pragma once
+#include <ctype.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// Adds s to o as the inside of a JSON string: quotes and backslashes escaped, control characters dropped.
+template <class Str>
+void jsonEscTo(Str &o, const char *s) {
+  for (; *s; s++) {
+    if (*s == '"' || *s == '\\') { o += '\\'; o += *s; }
+    else if ((unsigned char)*s >= 32) o += *s;
+  }
+}
+
+// Adds s to o with form encoding undone: '+' is a space and %XX is one byte.
+template <class Str>
+void urlDecodeTo(Str &o, const char *s) {
+  for (; *s; s++) {
+    if (*s == '+') o += ' ';
+    else if (*s == '%' && isxdigit((unsigned char)s[1]) && isxdigit((unsigned char)s[2])) {
+      char h[3] = {s[1], s[2], 0};
+      o += (char)strtol(h, nullptr, 16);
+      s += 2;
+    } else o += *s;
+  }
+}
+
+// Adds s to o with the characters that have a meaning in a Wi-Fi QR code escaped.
+template <class Str>
+void qrEscapeTo(Str &o, const char *s) {
+  for (; *s; s++) {
+    char c = *s;
+    if (c == '\\' || c == ';' || c == ',' || c == ':' || c == '"') o += '\\';
+    o += c;
+  }
+}
+
+// Adds the characters of `from` that a chat name may hold, until the name has maxLen characters.
+template <class Str>
+void chatNameTo(Str &name, const char *from, size_t maxLen) {
+  for (size_t i = 0; from[i] && name.length() < maxLen; i++) {
+    char c = from[i];
+    if (isalnum((unsigned char)c) || c == ' ' || c == '.' || c == '_' || c == '-') name += c;
+  }
+}
+
+#define CHAT_TEXT_MAX 50   // longest message a phone may send, in bytes
+
+// The SD card path for a /maps/... request, without its query string. False when the request is not for
+// the maps folder, tries to climb out of it with "..", or is too long for `path`.
+inline bool webMapPath(const char *uri, char *path, size_t cap) {
+  snprintf(path, cap, "%s", uri);
+  char *qm = strchr(path, '?');
+  if (qm) *qm = 0;
+  return !(strncmp(path, "/maps/", 6) != 0 || strstr(path, "..") || strlen(uri) >= cap);
+}
+
+// A position posted by the phone's map page: inside the globe, and not the 0,0 a browser sends for "unknown".
+inline bool webPosOk(double lat, double lon) {
+  return fabs(lat) <= 90.0 && fabs(lon) <= 180.0 && !(lat == 0.0 && lon == 0.0);
+}
