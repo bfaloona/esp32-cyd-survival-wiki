@@ -28,6 +28,7 @@
 #include "geo.h"
 #include "textparse.h"
 #include "timecalc.h"
+#include "mapstore.h"
 
 L10nTft tft;
 static SPIClass sdSPI(VSPI);
@@ -1067,8 +1068,7 @@ static bool mapLoadCenter() {
   return true;
 }
 
-// ---- waypoints (SD: /maps/waypoints.txt) and GPS track (SD: /maps/track.csv) ----
-struct Waypoint { char name[12]; double lat, lon; };
+// ---- waypoints (SD: /maps/waypoints.txt) and GPS track (SD: /maps/track.csv), written by mapstore.h ----
 static Waypoint wps[16];
 static int nWps = 0;
 static bool wpDelMode = false;
@@ -1086,7 +1086,7 @@ static int wpMax() { return min<int>(16, ROWS_PER_PAGE); }
 static void wpLoad() {
   nWps = 0;
   if (!sdUp) return;
-  File f = SD.open("/maps/waypoints.txt", FILE_READ);
+  File f = SD.open(F_WAYPOINTS, FILE_READ);
   if (!f) return;
   while (f.available() && nWps < wpMax()) {
     String l = readLine(f);
@@ -1100,20 +1100,14 @@ static void wpLoad() {
   f.close();
 }
 
-static void wpSave() {
-  if (!sdUp) return;
-  SD.remove("/maps/waypoints.txt");
-  File f = SD.open("/maps/waypoints.txt", FILE_WRITE);
-  if (!f) return;
-  for (int i = 0; i < nWps; i++) f.printf("%s\t%.6f\t%.6f\n", wps[i].name, wps[i].lat, wps[i].lon);
-  f.close();
-}
+// False when the list did not reach the card: say so, because the next wpLoad() drops what is only in memory.
+static bool wpSave() { return sdUp && wpWrite(SD, wps, nWps); }
 
 static void trkLoad() {
   trkLoaded = true;
   trkN = 0;
   if (!sdUp) return;
-  File f = SD.open("/maps/track.csv", FILE_READ);
+  File f = SD.open(F_TRACK, FILE_READ);
   if (!f) return;
   while (f.available()) {
     String l = readLine(f);
@@ -1127,7 +1121,7 @@ static void trkLoad() {
 
 static void trkClear() {
   trkN = 0;
-  if (sdUp) SD.remove("/maps/track.csv");
+  if (sdUp) SD.remove(F_TRACK);
 }
 
 // Called from loop(): drop a breadcrumb every 15 m of travel while the GPS has a fix.
@@ -1141,13 +1135,7 @@ static void trkLoop(uint32_t now) {
   if (trkN && geoDistM(trk[trkN - 1].lat, trk[trkN - 1].lon, g.lat, g.lon) < 15.0) return;
   if (trkN == TRK_MAX) { memmove(trk, trk + 1, sizeof(TrkPt) * (TRK_MAX - 1)); trkN--; }
   trk[trkN++] = {(float)g.lat, (float)g.lon};
-  if (sdUp) {
-    File f = SD.open("/maps/track.csv", FILE_APPEND);
-    if (f) {
-      if (f.size() < 150000) f.printf("%.6f,%.6f\n", g.lat, g.lon);
-      f.close();
-    }
-  }
+  if (sdUp) trkAppend(SD, g.lat, g.lon);
 }
 
 static bool mapToScreen(double lat, double lon, int &sx, int &sy) {
@@ -1398,13 +1386,20 @@ static void drawWps() {
   drawFooter(f, 5);
 }
 
+// For the waypoint list, which has no toast line: a failed save is shown in the content area for a moment.
+static void wpSaveOrWarn() {
+  if (wpSave()) return;
+  showLoading("Could not save to the SD card");
+  delay(1200);
+}
+
 static void wpRowTap(int i) {
   if (i < 0 || i >= nWps) return;
   if (wpGoMode) { wpGoMode = false; gotoIdx = i; gotoFrom = SC_WPS; screen = SC_GOTO; redraw(); return; }
   if (wpDelMode) {
     for (int k = i; k < nWps - 1; k++) wps[k] = wps[k + 1];
     nWps--;
-    wpSave();
+    wpSaveOrWarn();
     if (!nWps) wpDelMode = false;
     drawWps();
     return;
@@ -1425,8 +1420,8 @@ static void wpMark() {
     Waypoint &w = wps[nWps++];
     snprintf(w.name, sizeof(w.name), "WP%d", next);
     w.lat = lat; w.lon = lon;
-    wpSave();
-    snprintf(mapToast, sizeof(mapToast), "Saved %s", w.name);
+    if (wpSave()) snprintf(mapToast, sizeof(mapToast), "Saved %s", w.name);
+    else { nWps--; snprintf(mapToast, sizeof(mapToast), "Not saved: SD card"); }   // keep memory and card the same
   }
   mapToastMs = millis();
   mapDrawTiles();
@@ -1567,8 +1562,7 @@ static void wpSetStart() {
     snprintf(wps[i].name, sizeof(wps[i].name), "START");
   }
   wps[i].lat = g.lat; wps[i].lon = g.lon;
-  wpSave();
-  gsSay("start point saved");
+  gsSay(wpSave() ? "start point saved" : "not saved: check SD card");
 }
 static void sendSpot() {
   GpsFix g = gpsGet();
@@ -2325,7 +2319,7 @@ static void onButton(uint16_t id) {
     case B_MAP_PTS: wpLoad(); wpDelMode = false; screen = SC_WPS; redraw(); break;
     case B_WP_DEL: wpDelMode = !wpDelMode; drawWps(); break;
     case B_WP_CLEAR:
-      if (millis() - wpClearMs < 3000) { nWps = 0; wpDelMode = false; wpSave(); wpClearMs = 0; }
+      if (millis() - wpClearMs < 3000) { nWps = 0; wpDelMode = false; wpSaveOrWarn(); wpClearMs = 0; }
       else wpClearMs = millis();
       drawWps();
       break;

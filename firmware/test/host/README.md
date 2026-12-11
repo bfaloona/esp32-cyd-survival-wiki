@@ -30,6 +30,7 @@ Each test file includes a header from `firmware/src/` that the firmware itself i
 | `time_tests.cpp` | `timecalc.h` | `main.cpp`, `nmea.h` | Dates, time zones, clock text, sun position, sunrise and sunset, the sunset alarm window |
 | `textparse_tests.cpp` | `textparse.h` | `main.cpp` | Tab-separated catalog rows, `config.txt` rules, hex colors |
 | `web_tests.cpp` | `webtext.h` | `web.cpp` | JSON and QR escaping, form decoding, chat names, map file paths, phone positions |
+| `mapstore_tests.cpp` | `mapstore.h` | `main.cpp` | Saving the waypoint list and the GPS track: file format, a card with no maps folder, a failed save |
 | `touch_tests.cpp` | `touchcal.h` | `touch28.h` | Touch calibration from three taps, raw reading to pixel |
 | `l10n_tests.cpp` | `th_lookup.h` | `l10n.cpp` | English to Thai lookup, the "6 arts." count rule |
 | `tables_tests.cpp` | `triage.h`, `config.h` | `main.cpp` | The triage question tree, night colors, size limits |
