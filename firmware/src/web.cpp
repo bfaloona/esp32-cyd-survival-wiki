@@ -6,6 +6,7 @@
 #include "httpscert.h"
 #include "gps.h"
 #include "toolspage.h"
+#include "webtext.h"
 #include <esp_https_server.h>
 #include <WiFi.h>
 #include <WebServer.h>
@@ -73,10 +74,7 @@ static void handleStatus() {
 // ---- mesh chat for phones ----
 static String jsonEsc(const char *s) {
   String o;
-  for (; *s; s++) {
-    if (*s == '"' || *s == '\\') { o += '\\'; o += *s; }
-    else if ((uint8_t)*s >= 32) o += *s;
-  }
+  jsonEscTo(o, s);
   return o;
 }
 
@@ -121,15 +119,15 @@ static String buildMeshJson(uint32_t since) {
     if (!first) j += ',';
     first = false;
     j += "{\"n\":" + String(msgs[i].seq) + ",\"c\":" + String(msgs[i].ackN) + ",\"k\":[";
-    for (int k = 0; k < 6 && k < msgs[i].ackN; k++) {
+    for (int k = 0; k < MESH_ACK_NAMES && k < msgs[i].ackN; k++) {
       if (k) j += ',';
       j += "\"" + jsonEsc(msgs[i].ack[k]) + "\"";
     }
     j += "]}";
   }
   j += "],\"peers\":[";
-  MeshPeer pl[8];
-  int pn = meshPeerList(pl, 8);
+  MeshPeer pl[MESH_PEERS];
+  int pn = meshPeerList(pl, MESH_PEERS);
   for (int i = 0; i < pn; i++) {
     if (i) j += ',';
     float d = meshDistanceM(pl[i].rssi);
@@ -143,13 +141,10 @@ static String buildMeshJson(uint32_t since) {
 // A message typed on a phone: clean the name, trim the text, and queue it for the mesh.
 static bool phoneSend(String from, String text) {
   String name;
-  for (size_t i = 0; i < from.length() && name.length() < MESH_NAME_LEN - 1; i++) {
-    char c = from[i];
-    if (isalnum((unsigned char)c) || c == ' ' || c == '.' || c == '_' || c == '-') name += c;
-  }
+  chatNameTo(name, from.c_str(), from.length(), MESH_NAME_LEN - 1);
   name.trim();
   text.trim();
-  if (text.length() > 50) text = text.substring(0, 50);
+  if (text.length() > CHAT_TEXT_MAX) text = text.substring(0, CHAT_TEXT_MAX);
   return text.length() && meshQueueSend(name.length() ? name.c_str() : "Phone", text.c_str());
 }
 
@@ -197,14 +192,7 @@ static esp_err_t sslMeshApi(httpd_req_t *req) {
 
 static String urlDecode(const char *s) {
   String o;
-  for (; *s; s++) {
-    if (*s == '+') o += ' ';
-    else if (*s == '%' && isxdigit((unsigned char)s[1]) && isxdigit((unsigned char)s[2])) {
-      char h[3] = {s[1], s[2], 0};
-      o += (char)strtol(h, nullptr, 16);
-      s += 2;
-    } else o += *s;
-  }
+  urlDecodeTo(o, s);
   return o;
 }
 
@@ -233,7 +221,7 @@ static esp_err_t sslPos(httpd_req_t *req) {
     bool hasLon = httpd_query_key_value(body, "lon", b, sizeof(b)) == ESP_OK;
     httpd_query_key_value(body, "acc", c, sizeof(c));
     double lat = atof(a), lon = atof(b);
-    ok = hasLat && hasLon && fabs(lat) <= 90.0 && fabs(lon) <= 180.0 && !(lat == 0.0 && lon == 0.0);
+    ok = hasLat && hasLon && webPosOk(lat, lon);
     if (ok) gpsSetPhone(lat, lon, (float)atof(c));
   }
   return sslText(req, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
@@ -241,10 +229,7 @@ static esp_err_t sslPos(httpd_req_t *req) {
 // /maps/{z}/{x}/{y}.jpg and /maps/center.txt, streamed from the SD card in small pieces.
 static esp_err_t sslMapFile(httpd_req_t *req) {
   char path[72];
-  strlcpy(path, req->uri, sizeof(path));
-  char *qm = strchr(path, '?');
-  if (qm) *qm = 0;
-  if (strncmp(path, "/maps/", 6) != 0 || strstr(path, "..") || strlen(req->uri) >= sizeof(path)) return httpd_resp_send_404(req);
+  if (!webMapPath(req->uri, path, sizeof(path))) return httpd_resp_send_404(req);
   File f = SD.open(path, FILE_READ);
   if (!f || f.isDirectory()) { Serial.printf("[https] 404 %s\n", path); return httpd_resp_send_404(req); }
   Serial.printf("[https] %s %u bytes (heap %u, lowest %u)\n", path, (unsigned)f.size(), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap());
@@ -397,10 +382,7 @@ String webIP() { return apIP.toString(); }
 
 static String qrEscape(const String &s) {
   String o;
-  for (char c : s) {
-    if (c == '\\' || c == ';' || c == ',' || c == ':' || c == '"') o += '\\';
-    o += c;
-  }
+  qrEscapeTo(o, s.c_str(), s.length());
   return o;
 }
 

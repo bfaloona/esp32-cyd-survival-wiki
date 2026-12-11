@@ -1,0 +1,36 @@
+name: Unit tests
+
+# Host tests for the firmware logic that needs no board (firmware/test/host/README.md lists the areas).
+# They build with the runner's g++: no PlatformIO, no ESP32 toolchain, no cache and no stored files.
+# The path filters keep README, case, SD card and image commits from starting a run.
+
+on:
+  push:
+    branches: ['**']   # without this a tag push starts a run: GitHub does not apply path filters to tags
+    paths:
+      - 'firmware/src/**'
+      - 'firmware/test/host/**'
+      - '.github/workflows/unit-tests.yml'
+  pull_request:
+    paths:
+      - 'firmware/src/**'
+      - 'firmware/test/host/**'
+      - '.github/workflows/unit-tests.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unit-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      # Builds each test file with the sanitizers on, as the English and as the Thai firmware, and runs it.
+      - name: Build and run
+        run: bash firmware/test/host/run.sh

@@ -3,6 +3,8 @@
 // else is the id of another node. Keep labels short (they have to fit a button on the 2.8").
 #pragma once
 
+#define TRI_STACK 8   // how many questions "Back" can step through
+
 struct TriOpt  { const char *label; const char *to; };
 struct TriNode { const char *id; const char *q; uint8_t n; TriOpt o[5]; };
 
