@@ -347,6 +347,8 @@ static esp_err_t sslMapFile(httpd_req_t *req) {
   return res;
 }
 
+#define HTTPS_MAX_SOCKETS 3
+
 // Runs in the https task when a secure connection is open (its memory is taken by then). The library
 // ignores the result, so a refusal is a close request, which the same task handles next.
 static esp_err_t sslOpened(httpd_handle_t hd, int fd) {
@@ -362,16 +364,13 @@ static esp_err_t sslOpened(httpd_handle_t hd, int fd) {
 // Called when a large allocation on the board failed. Phones connect again by themselves.
 void webShedSecure() {
   if (!sslServer) return;
-  int fds[3];
-  size_t n = 3;
-  if (httpd_get_client_list(sslServer, &n, fds) != ESP_OK || !n) return;
+  int fds[HTTPS_MAX_SOCKETS];
+  auto open = [&]() { size_t n = HTTPS_MAX_SOCKETS; return httpd_get_client_list(sslServer, &n, fds) == ESP_OK ? n : 0; };
+  size_t n = open();
+  if (!n) return;
   Serial.printf("[https] closing %u connections to free memory\n", (unsigned)n);
   for (size_t i = 0; i < n; i++) httpd_sess_trigger_close(sslServer, fds[i]);
-  for (int i = 0; i < 40; i++) {                         // the https task does the closing
-    delay(10);
-    n = 3;
-    if (httpd_get_client_list(sslServer, &n, fds) != ESP_OK || !n) break;
-  }
+  for (int i = 0; i < 40 && open(); i++) delay(10);      // the https task does the closing
 }
 
 static void sslStart() {
@@ -381,7 +380,7 @@ static void sslStart() {
   cfg.cacert_len = sizeof(HTTPS_CERT);
   cfg.prvtkey_pem = (const uint8_t *)HTTPS_KEY;
   cfg.prvtkey_len = sizeof(HTTPS_KEY);
-  cfg.httpd.max_open_sockets = 3;                        // each secure connection costs about 40 KB of memory
+  cfg.httpd.max_open_sockets = HTTPS_MAX_SOCKETS;                        // each secure connection costs about 40 KB of memory
   cfg.httpd.lru_purge_enable = true;                     // drop the oldest idle connection when a new one needs room
   cfg.httpd.open_fn = sslOpened;
   cfg.httpd.stack_size = 10240;

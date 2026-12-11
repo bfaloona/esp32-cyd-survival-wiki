@@ -91,7 +91,7 @@ static void notePeer(const char *name, int rssi, bool hasPos = false, double lat
 }
 
 static void onRecv(const uint8_t *mac, const uint8_t *data, int len) {
-  if (len != (int)sizeof(MeshPkt) && len != (int)MESH_FRAME_MAX) return;
+  if (len <= 0 || (size_t)len != auth.frameLen()) return;   // a frame the key check would drop takes no queue slot
   int8_t rssi = rssiFor(mac);
   portENTER_CRITICAL(&rxMux);
   int next = (rxHead + 1) % RXQ;

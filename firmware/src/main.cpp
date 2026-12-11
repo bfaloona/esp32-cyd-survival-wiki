@@ -327,7 +327,8 @@ static void drawWifiBadge() {
   tft.fillRect(x, y, bw, HEADER_H, C_HEADER);
   int cx = x + (SCR_W < 300 ? 12 : 16);
   int cy = (SCR_W < 300 ? 22 : 30);
-  uint16_t col = wifiOn ? NC(0x07E9) : C_LINE;
+  bool up = webRunning();                 // not wifiOn: with a password that is too short the hotspot does not start
+  uint16_t col = up ? NC(0x07E9) : C_LINE;
   int rStart = (SCR_W < 300) ? 3 : 4;
   int rEnd = (SCR_W < 300) ? 11 : 14;
   int rStep = (SCR_W < 300) ? 4 : 5;
@@ -337,8 +338,8 @@ static void drawWifiBadge() {
   tft.fillCircle(cx, cy, 2, col);
   tft.setTextFont(2);
   tft.setTextDatum(ML_DATUM);
-  tft.setTextColor(wifiOn ? C_TEXT : C_MUTED);
-  tft.drawString(wifiOn ? String(webClientCount()) + " on" : String("off"), cx + (SCR_W < 300 ? 11 : 14), (SCR_W < 300 ? 18 : 24));
+  tft.setTextColor(up ? C_TEXT : C_MUTED);
+  tft.drawString(up ? String(webClientCount()) + " on" : String("off"), cx + (SCR_W < 300 ? 11 : 14), (SCR_W < 300 ? 18 : 24));
 }
 
 static void drawHeader(const String &title, bool back) {

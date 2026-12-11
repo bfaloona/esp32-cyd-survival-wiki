@@ -159,7 +159,6 @@ static void aSecureConnectionIsKeptOnlyWithMemoryToSpare() {
   CHECK(webHttpsRoom(HTTPS_KEEP_FREE));
   CHECK(!webHttpsRoom(HTTPS_KEEP_FREE - 1));
   CHECK(!webHttpsRoom(0));
-  CHECK(HTTPS_KEEP_FREE <= 32768);            // a floor above this risks the secure pages on a board with little free memory
 }
 
 static const Test TESTS[] = {

@@ -55,7 +55,7 @@ static MeshAuth keyed(const char *text) {
   return a;
 }
 
-static MeshPkt hello() {
+static MeshPkt textPkt() {
   MeshPkt p;
   meshMakeText(p, 0x1234, "Ann", "HELP lost at the ridge");
   return p;
@@ -64,7 +64,7 @@ static MeshPkt hello() {
 static void withNoKeyNothingChanges() {
   MeshAuth a;
   uint8_t frame[MESH_FRAME_MAX];
-  MeshPkt p = hello(), q;
+  MeshPkt p = textPkt(), q;
   CHECK(a.state == MESH_KEY_NONE);
   CHECK(a.seal(p, frame) == sizeof(MeshPkt));           // the same 84 bytes as older firmware sends
   CHECK(memcmp(frame, &p, sizeof(p)) == 0);
@@ -77,7 +77,7 @@ static void withNoKeyNothingChanges() {
 static void aSealedPacketOpensWithTheSameKey() {
   MeshAuth a = keyed("blue heron 42"), b = keyed("blue heron 42");
   uint8_t frame[MESH_FRAME_MAX];
-  MeshPkt p = hello(), q;
+  MeshPkt p = textPkt(), q;
   CHECK(a.seal(p, frame) == MESH_FRAME_MAX);
   CHECK(b.open(frame, MESH_FRAME_MAX, q));
   CHECK(memcmp(&p, &q, sizeof(p)) == 0);
@@ -86,7 +86,7 @@ static void aSealedPacketOpensWithTheSameKey() {
 static void aPacketWithNoTagOrAWrongTagIsDropped() {
   MeshAuth a = keyed("blue heron 42");
   uint8_t frame[MESH_FRAME_MAX];
-  MeshPkt p = hello(), q;
+  MeshPkt p = textPkt(), q;
   CHECK(!a.open((const uint8_t *)&p, sizeof(p), q));    // from a radio with no key: any name could be in it
   keyed("blue heron 43").seal(p, frame);
   CHECK(!a.open(frame, MESH_FRAME_MAX, q));             // another group's key
@@ -101,7 +101,7 @@ static void aPacketWithNoTagOrAWrongTagIsDropped() {
 static void everyByteButTheHopCountIsCovered() {
   MeshAuth a = keyed("blue heron 42");
   uint8_t frame[MESH_FRAME_MAX];
-  MeshPkt p = hello(), q;
+  MeshPkt p = textPkt(), q;
   a.seal(p, frame);
   int taken = 0;
   for (size_t i = 0; i < sizeof(MeshPkt); i++) {
@@ -118,7 +118,7 @@ static void aRelayedCopyStillOpens() {
   // Each relay lowers the hop count and seals the packet again with the group key.
   MeshAuth a = keyed("blue heron 42");
   uint8_t first[MESH_FRAME_MAX], second[MESH_FRAME_MAX];
-  MeshPkt p = hello(), out, q;
+  MeshPkt p = textPkt(), out, q;
   a.seal(p, first);
   CHECK(meshRelayCopy(p, out));
   a.seal(out, second);
@@ -131,7 +131,7 @@ static void aShortKeyStopsTheMeshAndIsNotNoKey() {
   // The same mistake as a short Wi-Fi password: the user asked for a key, so "no key" is the wrong result.
   MeshAuth a = keyed("abc");
   uint8_t frame[MESH_FRAME_MAX];
-  MeshPkt p = hello(), q;
+  MeshPkt p = textPkt(), q;
   CHECK(a.state == MESH_KEY_SHORT);
   CHECK(a.seal(p, frame) == 0);
   CHECK(!a.open((const uint8_t *)&p, sizeof(p), q));
@@ -143,7 +143,7 @@ static void aShortKeyStopsTheMeshAndIsNotNoKey() {
 static void aNewKeyReplacesTheOldOne() {
   MeshAuth a = keyed("blue heron 42");
   uint8_t frame[MESH_FRAME_MAX];
-  MeshPkt p = hello(), q;
+  MeshPkt p = textPkt(), q;
   a.seal(p, frame);
   a.setKey("", 0);
   CHECK(a.state == MESH_KEY_NONE);

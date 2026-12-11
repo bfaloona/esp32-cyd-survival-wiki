@@ -124,6 +124,9 @@ struct MeshAuth {
     memcpy(tag, mac, MESH_TAG_LEN);
   }
 
+  // The length of a frame this board sends and takes. 0: none.
+  size_t frameLen() const { return state == MESH_KEY_SET ? MESH_FRAME_MAX : state == MESH_KEY_NONE ? sizeof(MeshPkt) : 0; }
+
   // Writes the frame to send for p. Returns its length, 0 when nothing may be sent.
   size_t seal(const MeshPkt &p, uint8_t frame[MESH_FRAME_MAX]) const {
     if (state == MESH_KEY_SHORT) return 0;
@@ -136,8 +139,7 @@ struct MeshAuth {
   // The packet in a received frame. False when the frame is not one this board may take: with a key, a
   // frame with no tag or a wrong tag; with no key, a frame with a tag (this board cannot check it).
   bool open(const uint8_t *frame, size_t len, MeshPkt &p) const {
-    if (state == MESH_KEY_SHORT) return false;
-    if (len != (state == MESH_KEY_SET ? MESH_FRAME_MAX : sizeof(MeshPkt))) return false;
+    if (!len || len != frameLen()) return false;
     memcpy(&p, frame, sizeof(p));
     if (state == MESH_KEY_NONE) return true;
     uint8_t tag[MESH_TAG_LEN];
