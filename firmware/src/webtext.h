@@ -52,15 +52,32 @@ void chatNameTo(Str &name, const char *from, size_t fromLen, size_t maxLen) {
 
 #define CHAT_TEXT_MAX 50   // longest message a phone may send, in bytes
 
+// True for the only files a phone may read from the maps folder: /maps/center.txt and a map tile,
+// /maps/{zoom}/{x}/{y}.jpg with numbers only. The folder also holds the board's own GPS track and
+// waypoints, so this lists what is allowed instead of what is not: FAT would open "TRACK.CSV",
+// "track.csv." and the short name "WAYPOI~1.TXT" as the same files.
+inline bool webMapFileOk(const char *path) {
+  if (strncmp(path, "/maps/", 6) != 0) return false;
+  const char *p = path + 6;
+  if (strcmp(p, "center.txt") == 0) return true;
+  for (int part = 0; part < 3; part++) {
+    int digits = 0;
+    while (isdigit((unsigned char)*p)) { p++; digits++; }
+    if (digits < 1 || digits > 7) return false;      // zoom 18 has tile numbers up to 262143
+    if (part < 2 && *p++ != '/') return false;
+  }
+  return strcmp(p, ".jpg") == 0;
+}
+
 // The SD card path for a /maps/... request, without its query string. False when the request is not for
-// the maps folder, tries to climb out of it with "..", or is too long for `path`.
+// a file that webMapFileOk allows, or is too long for `path`.
 inline bool webMapPath(const char *uri, char *path, size_t cap) {
   size_t n = 0;
   while (n + 1 < cap && uri[n]) { path[n] = uri[n]; n++; }   // as much of the request as fits
   path[n] = 0;
   char *qm = strchr(path, '?');
   if (qm) *qm = 0;
-  return !(strncmp(path, "/maps/", 6) != 0 || strstr(path, "..") || strlen(uri) >= cap);
+  return strlen(uri) < cap && webMapFileOk(path);
 }
 
 // A position posted by the phone's map page: inside the globe, and not the 0,0 a browser sends for "unknown".

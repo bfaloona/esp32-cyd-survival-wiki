@@ -10,6 +10,7 @@
 #include <esp_https_server.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <uri/UriGlob.h>
 #include <DNSServer.h>
 #include <SD.h>
 
@@ -55,6 +56,15 @@ static void handleIndex() {
     server.send(500, "text/html",
                 "<h1>Survival Wiki</h1><p>SD card missing or /web/index.html not found.</p>");
   }
+}
+
+// /maps/{z}/{x}/{y}.jpg and /maps/center.txt. Nothing else in that folder is served: it also holds the
+// board's own GPS track and waypoints.
+static void handleMapFile() {
+  char path[72];
+  if (!webMapPath(server.uri().c_str(), path, sizeof(path)) ||
+      !streamPath(path, strstr(path, ".jpg") ? "image/jpeg" : "text/plain", "max-age=86400"))
+    server.send(404, "text/plain", "Not found");
 }
 
 static void handleStatus() {
@@ -348,7 +358,7 @@ void webStart(const WifiConfig &cfg) {
   server.on("/mesh", handleMeshPage);
   server.on("/tools", handleToolsPage);
   server.on("/map", handleMapPage);
-  server.serveStatic("/maps", SD, "/maps", "max-age=86400");
+  server.on(UriGlob("/maps/*"), HTTP_GET, handleMapFile);
   server.on("/api/mesh", handleMeshApi);
   server.on("/api/mesh/send", HTTP_POST, handleMeshSend);
   server.serveStatic("/web", SD, "/web", "max-age=86400");

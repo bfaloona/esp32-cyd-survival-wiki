@@ -73,7 +73,43 @@ static void mapPathAcceptsTilesAndTheCenterFile() {
   CHECK_STR(path, "/maps/13/1312/2860.jpg");
   CHECK(webMapPath("/maps/center.txt?t=123", path, sizeof(path)));
   CHECK_STR(path, "/maps/center.txt");                    // the query string is not part of the file name
-  CHECK(webMapPath("/maps/", path, sizeof(path)));
+  CHECK(webMapPath("/maps/0/0/0.jpg", path, sizeof(path)));
+  CHECK(webMapPath("/maps/18/262143/262143.jpg?r=2", path, sizeof(path)));   // the phone map adds ?r= on a retry
+  CHECK_STR(path, "/maps/18/262143/262143.jpg");
+}
+
+// The maps folder also holds the board's own GPS track and waypoints. A phone on the hotspot must not be
+// able to read them, under any spelling that the FAT file system would open as the same file.
+static void mapPathRefusesTheTrackAndWaypoints() {
+  char path[72];
+  CHECK(!webMapPath("/maps/track.csv", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/waypoints.txt", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/TRACK.CSV", path, sizeof(path)));        // FAT names ignore case
+  CHECK(!webMapPath("/maps/track.csv.", path, sizeof(path)));       // FAT drops a dot or space at the end
+  CHECK(!webMapPath("/maps/track.csv ", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/WAYPOI~1.TXT", path, sizeof(path)));     // the short 8.3 name of waypoints.txt
+  CHECK(!webMapPath("/maps/track.csv?x=1.jpg", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/13/track.csv", path, sizeof(path)));
+}
+
+static void mapPathRefusesEveryOtherName() {
+  char path[72];
+  CHECK(!webMapPath("/maps/", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/13", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/13/1312", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/a.jpg", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/13/1312/a.jpg", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/13/1312/.jpg", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/13//2860.jpg", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/13/1312/2860.jpgx", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/13/1312/2860.jpg/", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/13/1312/2860", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/13/1312/28 60.jpg", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/-1/1312/2860.jpg", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/1/2/3/4.jpg", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/center.txt.", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/center.txt/x", path, sizeof(path)));
+  CHECK(!webMapPath("/maps/13/1312/12345678.jpg", path, sizeof(path)));   // no zoom level has tile numbers this long
 }
 
 static void mapPathRejectsOtherFolders() {
@@ -92,15 +128,15 @@ static void mapPathRejectsClimbingOut() {
   CHECK(!webMapPath("/maps/../config.txt", path, sizeof(path)));
   CHECK(!webMapPath("/maps/13/../../config.txt", path, sizeof(path)));
   CHECK(!webMapPath("/maps/..", path, sizeof(path)));
-  CHECK(webMapPath("/maps/a.jpg?x=..", path, sizeof(path)));   // ".." in the query is cut off before the check
-  CHECK_STR(path, "/maps/a.jpg");
+  CHECK(webMapPath("/maps/1/2/3.jpg?x=..", path, sizeof(path)));   // ".." in the query is cut off before the check
+  CHECK_STR(path, "/maps/1/2/3.jpg");
 }
 
 static void mapPathRejectsWhatDoesNotFit() {
   char path[16];
-  CHECK(webMapPath("/maps/123456789", path, sizeof(path)));    // 15 characters: just fits
-  CHECK(!webMapPath("/maps/1234567890", path, sizeof(path)));  // 16: a cut name could point at another file
-  CHECK(!webMapPath("/maps/123456789?query", path, sizeof(path)));   // the whole request has to fit, query included
+  CHECK(webMapPath("/maps/1/2/3.jpg", path, sizeof(path)));    // 15 characters: just fits
+  CHECK(!webMapPath("/maps/1/22/3.jpg", path, sizeof(path)));  // 16: a cut name could point at another file
+  CHECK(!webMapPath("/maps/1/2/3.jpg?query", path, sizeof(path)));   // the whole request has to fit, query included
   char big[300];
   memset(big, 'a', sizeof(big) - 1);
   memcpy(big, "/maps/", 6);
@@ -128,6 +164,8 @@ static const Test TESTS[] = {
   {"chat name: only safe characters are kept", chatNameKeepsSafeCharacters},
   {"chat name: stops at the limit", chatNameStopsAtTheLimit},
   {"map path: tiles and center.txt are accepted", mapPathAcceptsTilesAndTheCenterFile},
+  {"map path: the board's track and waypoints are refused", mapPathRefusesTheTrackAndWaypoints},
+  {"map path: every name that is not a tile or center.txt is refused", mapPathRefusesEveryOtherName},
   {"map path: other folders are rejected", mapPathRejectsOtherFolders},
   {"map path: '..' is rejected", mapPathRejectsClimbingOut},
   {"map path: a request too long for the buffer is rejected", mapPathRejectsWhatDoesNotFit},
