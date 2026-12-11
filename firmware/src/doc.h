@@ -3,8 +3,7 @@
 #pragma once
 #include <Arduino.h>
 #include <vector>
-
-enum DocStyle : uint8_t { S_H1, S_H2, S_BODY, S_WARN, S_WARNPAD, S_CAPTION, S_IMG, S_RULE, S_BULLET, S_MARK };
+#include "doctext.h"   // DocStyle, docSanitize and the line wrapping
 
 struct DocItem {
   uint16_t off;   // start of text (or image path) in buffer
@@ -32,5 +31,3 @@ private:
   String docTitle;
   std::vector<DocItem> items;
 };
-
-void docSanitize(char *s, int &len);   // UTF-8 -> ASCII for the built-in fonts (Thai build: keeps UTF-8)
