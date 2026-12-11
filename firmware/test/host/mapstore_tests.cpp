@@ -10,12 +10,12 @@
 
 struct FakeFile {
   std::string *data = nullptr;
-  bool full = false;
+  bool full = false, lost = false;
   explicit operator bool() const { return data != nullptr; }
   size_t size() const { return data->size(); }
   size_t print(const char *s) {
     if (full) return 0;
-    *data += s;
+    if (!lost) *data += s;
     return strlen(s);
   }
   void close() {}
@@ -25,7 +25,9 @@ struct FakeFile {
 struct FakeCard {
   std::set<std::string> folders;
   std::map<std::string, std::string> files;
-  bool full = false;        // every write stores nothing
+  bool full = false;        // every write stores nothing and says so
+  bool lost = false;        // every write reports success and stores nothing (the real card buffers a
+                            // write, so a failure can show only when the file is closed)
   bool locked = false;      // no folder can be made
 
   bool exists(const char *path) { return folders.count(path) || files.count(path); }
@@ -40,7 +42,7 @@ struct FakeCard {
     if (!folder.empty() && !folders.count(folder)) return {};
     if (mode[0] == 'r' && !files.count(p)) return {};
     if (mode[0] == 'w') files[p] = "";
-    return {&files[p], full};
+    return {&files[p], full, lost};
   }
 };
 
@@ -79,6 +81,10 @@ static void aFailedWaypointSaveIsReported() {
   full.folders.insert("/maps");
   full.full = true;                                    // the file opens but takes no data
   CHECK(!wpWrite(full, TWO, 2));
+  FakeCard lost;
+  lost.folders.insert("/maps");
+  lost.lost = true;                                    // each write says it worked, but the file stays empty
+  CHECK(!wpWrite(lost, TWO, 2));
 }
 
 static void trackPointsAreAddedAtTheEnd() {
@@ -96,6 +102,10 @@ static void trackIsSavedOnACardWithNoMapsFolder() {
   FakeCard locked;
   locked.locked = true;
   CHECK(!trkAppend(locked, 51.5, -0.1));
+  FakeCard lost;
+  lost.folders.insert("/maps");
+  lost.lost = true;
+  CHECK(!trkAppend(lost, 51.5, -0.1));
 }
 
 static void trackFileStopsAtItsSizeLimit() {
