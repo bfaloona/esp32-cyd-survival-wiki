@@ -10,5 +10,5 @@
 *.stl binary
 *.blend binary
 
-# Shell scripts must keep LF line endings, or bash on Windows cannot run them.
+# Shell scripts must keep LF line endings, or bash on Windows (Git Bash) cannot run them.
 *.sh text eol=lf
