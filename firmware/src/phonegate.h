@@ -7,9 +7,10 @@
 #pragma once
 #include <stdint.h>
 
-#define PHONE_KEEP_MS   120000UL   // the allowed phone keeps its place this long after its last post
-#define PHONE_ASK_MS     60000UL   // a question nobody answers goes away after this long
+#define PHONE_KEEP_MS   600000UL   // the allowed phone keeps its place this long after its last post (a phone in a pocket posts rarely)
+#define PHONE_ASK_MS     60000UL   // a question goes away this long after the asking phone's last post
 #define PHONE_REFUSE_MS 600000UL   // a refused phone cannot ask again for this long
+#define PHONE_REFUSED_MAX 4        // refused phones remembered: with one, two phones could take turns to ask
 
 enum PhonePost : uint8_t {
   PHONE_OK,    // use this position
@@ -19,14 +20,22 @@ enum PhonePost : uint8_t {
 
 struct PhoneGate {
   uint32_t allowed = 0, allowedMs = 0;   // the phone whose positions are used, and its last post. 0 = none
-  uint32_t asker = 0, askMs = 0;         // the phone the board is asking about, and when it first posted
-  uint32_t refused = 0, refusedMs = 0;   // the last phone the user refused, and when
+  uint32_t asker = 0, askMs = 0;         // the phone the board is asking about, and its last post
+  struct { uint32_t addr, ms; } refused[PHONE_REFUSED_MAX] = {};   // phones the user refused, and when. addr 0 = free
+  uint8_t refusedNext = 0;               // the slot the next refusal goes in (the oldest)
+
+  // Signed ages: the web task and the main task both pass millis(), so a time can be 1 ms "before" a stored one.
+  static bool older(uint32_t nowMs, uint32_t thenMs, uint32_t limitMs) { return (int32_t)(nowMs - thenMs) > (int32_t)limitMs; }
 
   void expire(uint32_t nowMs) {
-    // Signed ages: the web task and the main task both pass millis(), so a time can be 1 ms "before" a stored one.
-    if (allowed && (int32_t)(nowMs - allowedMs) > (int32_t)PHONE_KEEP_MS) allowed = 0;
-    if (asker && (int32_t)(nowMs - askMs) > (int32_t)PHONE_ASK_MS) asker = 0;
-    if (refused && (int32_t)(nowMs - refusedMs) > (int32_t)PHONE_REFUSE_MS) refused = 0;
+    if (allowed && older(nowMs, allowedMs, PHONE_KEEP_MS)) allowed = 0;
+    if (asker && older(nowMs, askMs, PHONE_ASK_MS)) asker = 0;
+    for (auto &r : refused) if (r.addr && older(nowMs, r.ms, PHONE_REFUSE_MS)) r.addr = 0;
+  }
+
+  bool isRefused(uint32_t addr) const {
+    for (auto &r : refused) if (r.addr == addr) return true;
+    return false;
   }
 
   // A phone at `addr` posted a position.
@@ -38,9 +47,11 @@ struct PhoneGate {
       allowedMs = nowMs;
       return PHONE_OK;
     }
-    if (addr == refused) return PHONE_NO;
-    if (!asker) { asker = addr; askMs = nowMs; }
-    return addr == asker ? PHONE_ASK : PHONE_NO;
+    if (isRefused(addr)) return PHONE_NO;
+    if (!asker) asker = addr;
+    if (addr != asker) return PHONE_NO;
+    askMs = nowMs;                       // the question stays for as long as the phone keeps asking
+    return PHONE_ASK;
   }
 
   // The phone the board should ask its user about now, 0 when there is none.
@@ -49,12 +60,19 @@ struct PhoneGate {
     return asker;
   }
 
-  // The user tapped Allow or Refuse on the board.
-  void answer(bool allow, uint32_t nowMs) {
+  // The user tapped Allow or Refuse on the board for the phone at `addr`. A question that the user left on the screen also counts
+  // as a refusal, so that it does not come back at once.
+  void answer(uint32_t addr, bool allow, uint32_t nowMs) {
     expire(nowMs);
-    if (!asker) return;
+    if (!asker || addr != asker) return;   // the question on the screen was for a phone that has gone
     if (allow) { allowed = asker; allowedMs = nowMs; }
-    else { refused = asker; refusedMs = nowMs; }
+    else {
+      refused[refusedNext] = {asker, nowMs};
+      refusedNext = (refusedNext + 1) % PHONE_REFUSED_MAX;
+    }
     asker = 0;
   }
+
+  // Forget every phone: the allowed one has to ask again.
+  void reset() { *this = PhoneGate(); }
 };

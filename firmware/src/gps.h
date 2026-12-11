@@ -18,4 +18,5 @@ uint32_t gpsTimeSyncAgeS();           // seconds since the GPS last gave the tim
 // web server tasks.
 PhonePost gpsPhonePost(uint32_t addr, double lat, double lon, float accM);
 uint32_t gpsPhoneAsking();           // the phone the board should ask its user about, 0 = none
-void gpsPhoneAnswer(bool allow);     // the user's answer for that phone
+void gpsPhoneAnswer(uint32_t addr, bool allow);   // the user's answer for the phone the screen showed
+void gpsPhoneReset();                // forget the allowed phone and its position (the hotspot was turned off)

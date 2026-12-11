@@ -21,7 +21,12 @@ class GuardClient : public WiFiClient {
 public:
   ReqGuard guard;
   explicit GuardClient(const WiFiClient &c) : WiFiClient(c) {}
-  int available() override { return (int)guard.room((size_t)max(0, WiFiClient::available())); }
+  int available() override {
+    int real = max(0, WiFiClient::available());
+    size_t room = guard.room((size_t)real);
+    if (real > 0 && room == 0) guard.tripped = true;     // more bytes wait than the limit leaves room for
+    return (int)room;
+  }
   int read() override {
     if (guard.tripped || WiFiClient::available() <= 0) return -1;
     int c = WiFiClient::peek();
@@ -294,7 +299,7 @@ static esp_err_t sslPos(httpd_req_t *req) {
   char body[96], a[24] = "", b[24] = "", c[12] = "";
   int len = req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1;
   int r = len > 0 ? httpd_req_recv(req, body, len) : 0;
-  const char *reply = "{\"ok\":false}";
+  char reply[64] = "{\"ok\":false}";
   if (r > 0) {
     body[r] = 0;
     bool hasLat = httpd_query_key_value(body, "lat", a, sizeof(a)) == ESP_OK;
@@ -302,10 +307,12 @@ static esp_err_t sslPos(httpd_req_t *req) {
     httpd_query_key_value(body, "acc", c, sizeof(c));
     double lat = atof(a), lon = atof(b);
     if (hasLat && hasLon && webPosOk(lat, lon)) {
-      switch (gpsPhonePost(sslPeer(req), lat, lon, (float)atof(c))) {
-        case PHONE_OK:  reply = "{\"ok\":true}"; break;
-        case PHONE_ASK: reply = "{\"ok\":false,\"ask\":true}"; break;
-        case PHONE_NO:  reply = "{\"ok\":false,\"no\":true}"; break;
+      uint32_t peer = sslPeer(req);
+      switch (gpsPhonePost(peer, lat, lon, (float)atof(c))) {
+        case PHONE_OK:  strcpy(reply, "{\"ok\":true}"); break;
+        // The board's screen names the phone by this address, so the phone page shows it too.
+        case PHONE_ASK: snprintf(reply, sizeof(reply), "{\"ok\":false,\"ask\":\"%s\"}", IPAddress(peer).toString().c_str()); break;
+        case PHONE_NO:  strcpy(reply, "{\"ok\":false,\"no\":true}"); break;
       }
     }
   }
@@ -458,6 +465,7 @@ void webStop() {
   dns.stop();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_OFF);
+  gpsPhoneReset();                                       // "Wi-Fi off" is how the board's user takes a phone's permission away
   running = false;
 }
 

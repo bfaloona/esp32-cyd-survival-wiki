@@ -100,8 +100,8 @@ function sendPos(p,force){
   lastPos=p;var now=Date.now();if(!force&&now-lastSend<4000)return;lastSend=now;
   fetch('/api/pos',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
     body:'lat='+p.coords.latitude.toFixed(6)+'&lon='+p.coords.longitude.toFixed(6)+'&acc='+Math.round(p.coords.accuracy||0)}).then(function(r){return r.json()}).then(function(j){
-    if(j.ask)say('Tap Allow on the board, so it uses this phone\'s GPS.');
-    else if(j.no)say('The board does not use this phone\'s GPS: it was refused, or another phone is sharing.')}).catch(function(){})}
+    if(j.ask)say('The board asks about phone '+j.ask+'. Tap Allow on the board if it shows that number.');
+    else if(j.no)say('The board does not use this phone\'s GPS: it was refused, or another phone is sharing. Wi-Fi off and on at the board starts again.')}).catch(function(){})}
 function toggleShare(){
   var b=document.getElementById('share');
   if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;clearInterval(keep);if(wake){try{wake.release()}catch(e){}wake=null}

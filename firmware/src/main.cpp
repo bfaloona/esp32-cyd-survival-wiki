@@ -1805,7 +1805,7 @@ static void alarmEnd(bool snooze) {
 // ---------------------------------------------------------------- phone GPS: ask before a phone sets our position
 // Any phone on the hotspot can post a position, so the board's user has to allow the phone first (phonegate.h).
 static Screen phoneAskPrev = SC_HOME;
-static uint32_t phoneAskAddr = 0;
+static uint32_t phoneAskAddr = 0, phoneAskShownMs = 0;
 static void drawPhoneAsk() {
   btns.clear();
   tft.fillScreen(C_BG);
@@ -1818,10 +1818,10 @@ static void drawPhoneAsk() {
   tft.drawString("its GPS position.", cx, y + step);
   tft.setTextFont(2);
   tft.setTextColor(C_MUTED);
-  tft.drawString("The board will use it as", cx, y + 3 * step);
-  tft.drawString("its own position.", cx, y + 4 * step);
+  tft.drawString("Allow only if the phone", cx, y + 3 * step);
+  tft.drawString("shows this number:", cx, y + 4 * step);
   tft.setTextColor(C_TEXT);
-  tft.drawString("Phone " + IPAddress(phoneAskAddr).toString(), cx, y + 6 * step);
+  tft.drawString(IPAddress(phoneAskAddr).toString(), cx, y + 5 * step + 4);
   int bh = SCR_W < 300 ? 40 : 56;
   addBtn(8, SCR_H - 2 * bh - 20, SCR_W - 16, bh, B_PHONE_OK, "Allow this phone");
   addBtn(8, SCR_H - bh - 8, SCR_W - 16, bh, B_PHONE_NO, "Refuse");
@@ -1831,21 +1831,22 @@ static void phoneAskEnd() {
   redraw();
 }
 // Called from loop(): show the question when a new phone posts a position, and take it away when it lapses.
+// Any phone on the hotspot can cause the question, so it never wakes the screen or keeps it awake, and a
+// question left on the screen for a minute counts as a refusal.
 static void phoneAskCheck(uint32_t now) {
   static uint32_t nextMs = 0;
   if ((int32_t)(now - nextMs) < 0) return;
   nextMs = now + 500;
   uint32_t addr = gpsPhoneAsking();
   if (screen == SC_PHONEASK) {
-    if (!addr) phoneAskEnd();                          // nobody answered in time
-    else lastTouchMs = now;                            // keep the screen awake while the question shows
+    if (addr != phoneAskAddr) phoneAskEnd();           // the phone went away
+    else if (sleeping || now - phoneAskShownMs > 60000) { gpsPhoneAnswer(phoneAskAddr, false); phoneAskEnd(); }
     return;
   }
-  if (!addr || screen == SC_ALARM || screen == SC_LIGHT) return;   // those two keep the screen; the phone asks again
+  if (!addr || sleeping || screen == SC_ALARM || screen == SC_LIGHT) return;   // the phone keeps asking: it shows later
   phoneAskAddr = addr;
   phoneAskPrev = screen;
-  if (sleeping) { sleeping = false; setBacklight(nightNow ? min<int>(brightness, 25) : brightness); }
-  lastTouchMs = now;
+  phoneAskShownMs = now;
   screen = SC_PHONEASK;
   drawPhoneAsk();
 }
@@ -2328,8 +2329,8 @@ static void onButton(uint16_t id) {
     case B_ALARM_CYCLE: tbIdx = (tbIdx + 1) % 5; prefs.putUChar("tb", tbIdx); alarmDay = -1; drawClock(); updateClock(); break;
     case B_ALARM_OK: alarmEnd(false); break;
     case B_ALARM_SNOOZE: alarmEnd(true); break;
-    case B_PHONE_OK: gpsPhoneAnswer(true); phoneAskEnd(); break;
-    case B_PHONE_NO: gpsPhoneAnswer(false); phoneAskEnd(); break;
+    case B_PHONE_OK: gpsPhoneAnswer(phoneAskAddr, true); phoneAskEnd(); break;
+    case B_PHONE_NO: gpsPhoneAnswer(phoneAskAddr, false); phoneAskEnd(); break;
     case B_LOST: lostFromTriage = false; screen = SC_LOST; redraw(); break;
     case B_GOTO: gotoFrom = SC_WHERE; screen = SC_GOTO; redraw(); break;
     case B_CLOCK: screen = SC_CLOCK; redraw(); break;

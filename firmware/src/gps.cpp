@@ -26,9 +26,16 @@ uint32_t gpsPhoneAsking() {
   return a;
 }
 
-void gpsPhoneAnswer(bool allow) {
+void gpsPhoneReset() {
   portENTER_CRITICAL(&phoneMux);
-  phoneGate.answer(allow, millis());
+  phoneGate.reset();
+  phoneFix.ms = 0;
+  portEXIT_CRITICAL(&phoneMux);
+}
+
+void gpsPhoneAnswer(uint32_t addr, bool allow) {
+  portENTER_CRITICAL(&phoneMux);
+  phoneGate.answer(addr, allow, millis());
   portEXIT_CRITICAL(&phoneMux);
 }
 
