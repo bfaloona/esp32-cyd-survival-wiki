@@ -115,6 +115,14 @@ static void configEmptyNameIsIgnoredButEmptyPasswordIsNot() {
   CHECK(c.password == "");
 }
 
+static void aShortPasswordIsNotAnOpenNetwork() {
+  CHECK(wifiPassKind(0) == WIFI_PASS_OPEN);       // "password=" is the documented way to ask for an open network
+  CHECK(wifiPassKind(1) == WIFI_PASS_SHORT);
+  CHECK(wifiPassKind(7) == WIFI_PASS_SHORT);
+  CHECK(wifiPassKind(8) == WIFI_PASS_SET);
+  CHECK(wifiPassKind(CFG_PASSWORD_MAX) == WIFI_PASS_SET);
+}
+
 static void configCutsLongValues() {
   Cfg c;
   std::string name(40, 'n'), pass(80, 'p');
@@ -160,6 +168,7 @@ static const Test TESTS[] = {
   {"config: comments, blanks and unknown keys", configSkipsCommentsBlanksAndUnknownKeys},
   {"config: split at the first '='", configSplitsAtTheFirstEquals},
   {"config: empty name ignored, empty password accepted", configEmptyNameIsIgnoredButEmptyPasswordIsNot},
+  {"config: a password of 1 to 7 characters is not an open network", aShortPasswordIsNotAnOpenNetwork},
   {"config: name cut to 31 bytes, password to 63", configCutsLongValues},
   {"config: channel must be 1 to 11", configChannelMustBeOneToEleven},
   {"colors: #rrggbb", hexColors},

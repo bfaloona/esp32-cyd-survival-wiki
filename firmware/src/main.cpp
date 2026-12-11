@@ -659,7 +659,16 @@ static void drawWifi() {
   tft.fillScreen(C_BG);
   drawHeader("Phone Access", true);
   int y = CONTENT_Y + (SCR_W < 300 ? 6 : 10);
-  if (wifiOn) {
+  if (wifiOn && wifiPassKind(wcfg.password.length()) == WIFI_PASS_SHORT) {
+    // No hotspot and no join code: an open network is not what the user asked for.
+    if (SCR_W < 300) tft.setTextFont(2); else tft.setFreeFont(&FreeSans9pt7b);
+    tft.setTextDatum(MC_DATUM);
+    tft.setTextColor(C_TEXT);
+    tft.drawString("Wi-Fi password is too short.", SCR_W / 2, CONTENT_Y + (SCR_W < 300 ? 90 : 140));
+    tft.setTextFont(2);
+    tft.setTextColor(C_MUTED);
+    tft.drawString("In config.txt: 8 or more characters, or none.", SCR_W / 2, CONTENT_Y + (SCR_W < 300 ? 116 : 166));
+  } else if (wifiOn) {
     int qrMax = (SCR_W < 300) ? 120 : 180;
     tft.setTextFont(2);
     tft.setTextDatum(TC_DATUM);
@@ -675,7 +684,7 @@ static void drawWifi() {
     tft.setTextColor(C_TEXT);   tft.drawString(fitText(wcfg.ssid, SCR_W - col1W - 8), col1W, y);
     y += lineGap;
     tft.setTextColor(C_MUTED);  tft.drawString("Password", 12, y);
-    tft.setTextColor(C_TEXT);   tft.drawString(wcfg.password.length() >= 8 ? wcfg.password : String("none (open)"), col1W, y);
+    tft.setTextColor(C_TEXT);   tft.drawString(wcfg.password.length() ? wcfg.password : String("none (open)"), col1W, y);
     y += lineGap;
     tft.setTextColor(C_MUTED);  tft.drawString("Address", 12, y);
     tft.setTextColor(C_ACCENT); tft.drawString("http://" + webIP(), col1W, y);

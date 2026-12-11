@@ -4,11 +4,11 @@
 
 struct WifiConfig {
   String ssid = "SurvivalWiki";
-  String password = "";      // empty = open network; otherwise 8+ characters
+  String password = "";      // empty = open network; otherwise 8+ characters (1 to 7: the hotspot does not start)
   uint8_t channel = 6;
 };
 
-void webStart(const WifiConfig &cfg);
+void webStart(const WifiConfig &cfg);      // does nothing when the password is too short (see wifiPassKind)
 void webStop();
 bool webRunning();
 int  webClientCount();

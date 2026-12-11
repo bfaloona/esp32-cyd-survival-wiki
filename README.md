@@ -240,7 +240,7 @@ Here is a quick look at the features and tools packed into the Survival Wiki:
 - The portal will pop up automatically. If not, open your browser and navigate to **`http://192.168.4.1`**.
 - If your phone prompts "Wi-Fi has no internet access", select **Stay Connected** or **Use as-is**.
 - Up to 8 devices can browse simultaneously. Includes dark mode and instant offline fuzzy search.
-- To configure network SSID or set a Wi-Fi password: edit `config.txt` on the microSD card.
+- To configure network SSID or set a Wi-Fi password: edit `config.txt` on the microSD card. A password needs 8 or more characters; with a shorter one the hotspot does not start.
 
 ---
 

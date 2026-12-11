@@ -7,6 +7,7 @@
 #include "gps.h"
 #include "toolspage.h"
 #include "webtext.h"
+#include "textparse.h"
 #include <esp_https_server.h>
 #include <WiFi.h>
 #include <WebServer.h>
@@ -406,6 +407,11 @@ static void webTask(void *) {
 
 void webStart(const WifiConfig &cfg) {
   if (running) return;
+  WifiPass passKind = wifiPassKind(cfg.password.length());
+  if (passKind == WIFI_PASS_SHORT) {                     // the Phone Access screen tells the user
+    Serial.println("[wifi] hotspot not started: the password in config.txt has under 8 characters");
+    return;
+  }
   static bool eventsAdded = false;
   if (!eventsAdded) {
     eventsAdded = true;
@@ -421,7 +427,7 @@ void webStart(const WifiConfig &cfg) {
   // address, which phones report as "unable to join".
   WiFi.persistent(false);
   WiFi.mode(WIFI_AP);
-  const char *pass = cfg.password.length() >= 8 ? cfg.password.c_str() : nullptr;
+  const char *pass = passKind == WIFI_PASS_SET ? cfg.password.c_str() : nullptr;
   bool ok = WiFi.softAP(cfg.ssid.c_str(), pass, cfg.channel, 0, 4);
   delay(300);
   Serial.printf("[wifi] hotspot '%s' %s, %s, channel %d, address %s\n", cfg.ssid.c_str(),
@@ -486,7 +492,7 @@ static String qrEscape(const String &s) {
 }
 
 String webQRText(const WifiConfig &cfg) {
-  if (cfg.password.length() >= 8)
+  if (wifiPassKind(cfg.password.length()) == WIFI_PASS_SET)
     return "WIFI:T:WPA;S:" + qrEscape(cfg.ssid) + ";P:" + qrEscape(cfg.password) + ";;";
   return "WIFI:T:nopass;S:" + qrEscape(cfg.ssid) + ";;";
 }

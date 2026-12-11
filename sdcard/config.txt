@@ -2,7 +2,8 @@
 # Wi-Fi network name that phones will see:
 ssid=SurvivalWiki
 # Leave blank for an open network (easiest in an emergency),
-# or set 8 or more characters to require a password:
+# or set 8 or more characters to require a password.
+# With 1 to 7 characters the hotspot does not start:
 password=
 # Wi-Fi channel 1-11:
 channel=6

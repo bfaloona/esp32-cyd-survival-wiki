@@ -44,6 +44,11 @@ inline bool cfgSplitLine(const char *line, TextSpan &key, TextSpan &val) {
   return true;
 }
 
+// What a Wi-Fi password of this length means. WPA2 needs 8 or more characters. A shorter one must not
+// give an open network: the user asked for a password.
+enum WifiPass : uint8_t { WIFI_PASS_OPEN, WIFI_PASS_SET, WIFI_PASS_SHORT };
+inline WifiPass wifiPassKind(size_t len) { return !len ? WIFI_PASS_OPEN : len >= 8 ? WIFI_PASS_SET : WIFI_PASS_SHORT; }
+
 enum CfgKey : uint8_t { CFG_NONE, CFG_SSID, CFG_PASSWORD, CFG_CHANNEL };
 
 // What one config.txt line sets. For CFG_SSID and CFG_PASSWORD, val is the new text, already cut to the
