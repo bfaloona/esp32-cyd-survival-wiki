@@ -242,6 +242,15 @@ Here is a quick look at the features and tools packed into the Survival Wiki:
 - Up to 8 devices can browse simultaneously. Includes dark mode and instant offline fuzzy search.
 - To configure network SSID or set a Wi-Fi password: edit `config.txt` on the microSD card.
 
+**In firmware built from this source after 1.7.0** (the 1.7.0 flasher images do not have these two rules):
+- **Wi-Fi password**: a password needs 8 or more characters. With a shorter one the hotspot does not start, and the Phone Access screen says so.
+- **Mesh group key (optional)**: without a key, any radio in range can send a mesh message under any name. Put the same `meshkey=` line in `config.txt` on each of your boards, and they take only messages from boards with that key. Use a long phrase: 8 characters is the minimum, and a short or common key can be guessed from one recorded message. Limits:
+  - Boards without the key no longer hear yours, and yours no longer hear them. Do not set a key if you want strangers' boards to reach you.
+  - The key does not hide the text.
+  - A recorded message can be sent again later, and the boards show it as new.
+  - Anyone on the board's hotspot can still send under any name: set a Wi-Fi password too.
+  - The Mesh screen shows the word "key" in its status line when the key is in use. Check for it after you edit `config.txt`.
+
 ---
 
 ## 🖨️ 3D Printable Snap-Fit Cases (`case/`)

@@ -7,6 +7,7 @@
 #include "gps.h"
 #include "toolspage.h"
 #include "webtext.h"
+#include "textparse.h"
 #include <esp_https_server.h>
 #include <WiFi.h>
 #include <WebServer.h>
@@ -346,6 +347,44 @@ static esp_err_t sslMapFile(httpd_req_t *req) {
   return res;
 }
 
+#define HTTPS_MAX_SOCKETS 3
+#define HTTPS_SHED_MS 2000                               // no new secure connection for this long after webShedSecure
+static volatile uint32_t shedMs = 0;                     // millis() of the last webShedSecure, 0 = never
+
+// Asks the https task to close a connection. The library skips the close of a connection that has had
+// no request yet (it reads that as a race), so the connection is first marked as used.
+static void sslClose(httpd_handle_t hd, int fd) {
+  httpd_sess_update_lru_counter(hd, fd);
+  httpd_sess_trigger_close(hd, fd);
+}
+
+// Runs in the https task when a secure connection is open (its memory is taken by then). The library
+// ignores the result, so a refusal is a close request, which the same task handles next.
+static esp_err_t sslOpened(httpd_handle_t hd, int fd) {
+  size_t freeBytes = ESP.getFreeHeap();
+  uint32_t shed = shedMs;
+  bool justShed = shed && millis() - shed < HTTPS_SHED_MS;   // the board asked for the memory: do not take it back at once
+  if (justShed || !webHttpsRoom(freeBytes)) {
+    Serial.printf("[https] new connection refused: %u bytes free%s\n", (unsigned)freeBytes, justShed ? ", the board needs memory" : "");
+    sslClose(hd, fd);
+  }
+  return ESP_OK;
+}
+
+// The board's own work comes first: closes every secure connection and waits a moment for the memory.
+// Called when a large allocation on the board failed. Phones connect again by themselves.
+void webShedSecure() {
+  if (!sslServer) return;
+  int fds[HTTPS_MAX_SOCKETS];
+  auto open = [&]() { size_t n = HTTPS_MAX_SOCKETS; return httpd_get_client_list(sslServer, &n, fds) == ESP_OK ? n : 0; };
+  size_t n = open();
+  if (!n) return;
+  Serial.printf("[https] closing %u connections to free memory\n", (unsigned)n);
+  shedMs = millis() | 1;
+  for (size_t i = 0; i < n; i++) sslClose(sslServer, fds[i]);
+  for (int i = 0; i < 40 && open(); i++) delay(10);      // the https task does the closing
+}
+
 static void sslStart() {
   if (sslServer) return;
   httpd_ssl_config_t cfg = HTTPD_SSL_CONFIG_DEFAULT();
@@ -353,8 +392,9 @@ static void sslStart() {
   cfg.cacert_len = sizeof(HTTPS_CERT);
   cfg.prvtkey_pem = (const uint8_t *)HTTPS_KEY;
   cfg.prvtkey_len = sizeof(HTTPS_KEY);
-  cfg.httpd.max_open_sockets = 3;                        // each secure connection costs about 40 KB of memory
+  cfg.httpd.max_open_sockets = HTTPS_MAX_SOCKETS;                        // each secure connection costs about 40 KB of memory
   cfg.httpd.lru_purge_enable = true;                     // drop the oldest idle connection when a new one needs room
+  cfg.httpd.open_fn = sslOpened;
   cfg.httpd.stack_size = 10240;
   cfg.httpd.uri_match_fn = httpd_uri_match_wildcard;
   cfg.httpd.max_uri_handlers = 12;
@@ -406,6 +446,11 @@ static void webTask(void *) {
 
 void webStart(const WifiConfig &cfg) {
   if (running) return;
+  WifiPass passKind = wifiPassKind(cfg.password.length());
+  if (passKind == WIFI_PASS_SHORT) {                     // the Phone Access screen tells the user
+    Serial.println("[wifi] hotspot not started: the password in config.txt has under 8 characters");
+    return;
+  }
   static bool eventsAdded = false;
   if (!eventsAdded) {
     eventsAdded = true;
@@ -421,7 +466,7 @@ void webStart(const WifiConfig &cfg) {
   // address, which phones report as "unable to join".
   WiFi.persistent(false);
   WiFi.mode(WIFI_AP);
-  const char *pass = cfg.password.length() >= 8 ? cfg.password.c_str() : nullptr;
+  const char *pass = passKind == WIFI_PASS_SET ? cfg.password.c_str() : nullptr;
   bool ok = WiFi.softAP(cfg.ssid.c_str(), pass, cfg.channel, 0, 4);
   delay(300);
   Serial.printf("[wifi] hotspot '%s' %s, %s, channel %d, address %s\n", cfg.ssid.c_str(),
@@ -486,7 +531,7 @@ static String qrEscape(const String &s) {
 }
 
 String webQRText(const WifiConfig &cfg) {
-  if (cfg.password.length() >= 8)
+  if (wifiPassKind(cfg.password.length()) == WIFI_PASS_SET)
     return "WIFI:T:WPA;S:" + qrEscape(cfg.ssid) + ";P:" + qrEscape(cfg.password) + ";;";
   return "WIFI:T:nopass;S:" + qrEscape(cfg.ssid) + ";;";
 }

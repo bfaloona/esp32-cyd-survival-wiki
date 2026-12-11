@@ -123,9 +123,11 @@ inline bool meshHelloPos(const char *text, double &la, double &lo) {
 }
 
 // The copy of a packet to pass on, with one hop fewer. False when the packet has no hops left.
+// A hop count above the rule is cut to the rule: the sender chose it, and it may not be this firmware.
 inline bool meshRelayCopy(const MeshPkt &p, MeshPkt &out) {
   if (p.ttl <= 1) return false;
-  out = p; out.ttl--;
+  out = p;
+  out.ttl = (uint8_t)((p.ttl > MESH_TTL ? MESH_TTL : p.ttl) - 1);
   return true;
 }
 

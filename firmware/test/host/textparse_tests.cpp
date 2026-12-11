@@ -115,6 +115,32 @@ static void configEmptyNameIsIgnoredButEmptyPasswordIsNot() {
   CHECK(c.password == "");
 }
 
+static void configReadsTheMeshKey() {
+  TextSpan v;
+  int channel = 0;
+  const char *line = " meshkey = blue heron 42 ";
+  CHECK(cfgParseLine(line, v, channel) == CFG_MESHKEY);
+  CHECK(std::string(line + v.start, v.len) == "blue heron 42");
+  CHECK(cfgParseLine("meshkey=", v, channel) == CFG_MESHKEY);   // empty: no group key
+  CHECK(v.len == 0);
+  std::string longKey = "meshkey=" + std::string(100, 'k');
+  CHECK(cfgParseLine(longKey.c_str(), v, channel) == CFG_MESHKEY);
+  CHECK(v.len == CFG_MESHKEY_MAX);
+  CHECK(cfgParseLine("meshkeys=abcdefgh", v, channel) == CFG_NONE);
+  // Capitals in the name: a key the user typed must not be dropped without a word.
+  CHECK(cfgParseLine("Meshkey=blue heron 42", v, channel) == CFG_MESHKEY);
+  CHECK(cfgParseLine("MESHKEY=blue heron 42", v, channel) == CFG_MESHKEY);
+  CHECK(cfgParseLine("Password=correct horse", v, channel) == CFG_PASSWORD);
+}
+
+static void aShortPasswordIsNotAnOpenNetwork() {
+  CHECK(wifiPassKind(0) == WIFI_PASS_OPEN);       // "password=" is the documented way to ask for an open network
+  CHECK(wifiPassKind(1) == WIFI_PASS_SHORT);
+  CHECK(wifiPassKind(7) == WIFI_PASS_SHORT);
+  CHECK(wifiPassKind(8) == WIFI_PASS_SET);
+  CHECK(wifiPassKind(CFG_PASSWORD_MAX) == WIFI_PASS_SET);
+}
+
 static void configCutsLongValues() {
   Cfg c;
   std::string name(40, 'n'), pass(80, 'p');
@@ -160,6 +186,8 @@ static const Test TESTS[] = {
   {"config: comments, blanks and unknown keys", configSkipsCommentsBlanksAndUnknownKeys},
   {"config: split at the first '='", configSplitsAtTheFirstEquals},
   {"config: empty name ignored, empty password accepted", configEmptyNameIsIgnoredButEmptyPasswordIsNot},
+  {"config: the mesh group key", configReadsTheMeshKey},
+  {"config: a password of 1 to 7 characters is not an open network", aShortPasswordIsNotAnOpenNetwork},
   {"config: name cut to 31 bytes, password to 63", configCutsLongValues},
   {"config: channel must be 1 to 11", configChannelMustBeOneToEleven},
   {"colors: #rrggbb", hexColors},

@@ -183,9 +183,9 @@ static void setBacklight(uint8_t v) { ledcWrite(0, v); }
 
 // ---------------------------------------------------------------- loading
 static void loadConfig() {
+  String meshKey;                          // no meshkey line, or no config.txt: no group key
   File f = SD.open(F_CONFIG, FILE_READ);
-  if (!f) return;
-  while (f.available()) {
+  while (f && f.available()) {
     String l = readLine(f);
     TextSpan v;
     int channel = 0;
@@ -193,10 +193,15 @@ static void loadConfig() {
       case CFG_SSID: wcfg.ssid = l.substring(v.start, v.start + v.len); break;
       case CFG_PASSWORD: wcfg.password = l.substring(v.start, v.start + v.len); break;
       case CFG_CHANNEL: wcfg.channel = channel; break;
+      case CFG_MESHKEY: meshKey = l.substring(v.start, v.start + v.len); break;
       case CFG_NONE: break;
     }
   }
-  f.close();
+  if (f) f.close();
+  meshSetKey(meshKey.c_str());
+  // A copy in the board's own memory: when the card is not read at the next start, the mesh must not
+  // run with no key.
+  if (prefs.getString("mkey", "") != meshKey) prefs.putString("mkey", meshKey);
 }
 
 static void loadCatalog() {
@@ -326,7 +331,8 @@ static void drawWifiBadge() {
   tft.fillRect(x, y, bw, HEADER_H, C_HEADER);
   int cx = x + (SCR_W < 300 ? 12 : 16);
   int cy = (SCR_W < 300 ? 22 : 30);
-  uint16_t col = wifiOn ? NC(0x07E9) : C_LINE;
+  bool up = webRunning();                 // not wifiOn: with a password that is too short the hotspot does not start
+  uint16_t col = up ? NC(0x07E9) : C_LINE;
   int rStart = (SCR_W < 300) ? 3 : 4;
   int rEnd = (SCR_W < 300) ? 11 : 14;
   int rStep = (SCR_W < 300) ? 4 : 5;
@@ -336,8 +342,8 @@ static void drawWifiBadge() {
   tft.fillCircle(cx, cy, 2, col);
   tft.setTextFont(2);
   tft.setTextDatum(ML_DATUM);
-  tft.setTextColor(wifiOn ? C_TEXT : C_MUTED);
-  tft.drawString(wifiOn ? String(webClientCount()) + " on" : String("off"), cx + (SCR_W < 300 ? 11 : 14), (SCR_W < 300 ? 18 : 24));
+  tft.setTextColor(up ? C_TEXT : C_MUTED);
+  tft.drawString(up ? String(webClientCount()) + " on" : String("off"), cx + (SCR_W < 300 ? 11 : 14), (SCR_W < 300 ? 18 : 24));
 }
 
 static void drawHeader(const String &title, bool back) {
@@ -659,7 +665,16 @@ static void drawWifi() {
   tft.fillScreen(C_BG);
   drawHeader("Phone Access", true);
   int y = CONTENT_Y + (SCR_W < 300 ? 6 : 10);
-  if (wifiOn) {
+  if (wifiOn && wifiPassKind(wcfg.password.length()) == WIFI_PASS_SHORT) {
+    // No hotspot and no join code: an open network is not what the user asked for.
+    if (SCR_W < 300) tft.setTextFont(2); else tft.setFreeFont(&FreeSans9pt7b);
+    tft.setTextDatum(MC_DATUM);
+    tft.setTextColor(C_TEXT);
+    tft.drawString("Wi-Fi password is too short.", SCR_W / 2, CONTENT_Y + (SCR_W < 300 ? 90 : 140));
+    tft.setTextFont(2);
+    tft.setTextColor(C_MUTED);
+    tft.drawString("In config.txt: 8 or more characters, or none.", SCR_W / 2, CONTENT_Y + (SCR_W < 300 ? 116 : 166));
+  } else if (wifiOn) {
     int qrMax = (SCR_W < 300) ? 120 : 180;
     tft.setTextFont(2);
     tft.setTextDatum(TC_DATUM);
@@ -675,7 +690,7 @@ static void drawWifi() {
     tft.setTextColor(C_TEXT);   tft.drawString(fitText(wcfg.ssid, SCR_W - col1W - 8), col1W, y);
     y += lineGap;
     tft.setTextColor(C_MUTED);  tft.drawString("Password", 12, y);
-    tft.setTextColor(C_TEXT);   tft.drawString(wcfg.password.length() >= 8 ? wcfg.password : String("none (open)"), col1W, y);
+    tft.setTextColor(C_TEXT);   tft.drawString(wcfg.password.length() ? wcfg.password : String("none (open)"), col1W, y);
     y += lineGap;
     tft.setTextColor(C_MUTED);  tft.drawString("Address", 12, y);
     tft.setTextColor(C_ACCENT); tft.drawString("http://" + webIP(), col1W, y);
@@ -825,14 +840,20 @@ static void drawMesh() {
   tft.setTextFont(2);
   tft.setTextDatum(ML_DATUM);
   tft.setTextColor(meshActive() ? C_ACCENT : C_MUTED);
-  String st = String(meshName()) + (meshActive() ? "  " + String(meshPeersHeard()) + " heard" : "  off");
+  String st = String(meshName()) + (meshActive() ? "  " + String(meshPeersHeard()) + " heard" + (meshKeySet() ? "  key" : "") : "  off");
   tft.drawString(fitText(st, SCR_W - 76), 8, y + 11);
-  addBtn(SCR_W - 66, y, 60, 22, B_MESH_TOGGLE, meshActive() ? "Off" : "On");
+  if (!meshKeyTooShort()) addBtn(SCR_W - 66, y, 60, 22, B_MESH_TOGGLE, meshActive() ? "Off" : "On");
   int top = y + 28, bottom = SCR_H - FOOTER_H - 2;
   int rh = (SCR_W < 300) ? 36 : 44;
   int rows = (bottom - top) / rh;
   int n = meshCount();
-  if (!meshActive()) {
+  if (meshKeyTooShort()) {
+    tft.setTextDatum(MC_DATUM);
+    tft.setTextColor(C_TEXT);
+    tft.drawString("Mesh key is too short.", SCR_W / 2, top + 40);
+    tft.setTextColor(C_MUTED);
+    tft.drawString("In config.txt: 8 or more characters.", SCR_W / 2, top + 58);
+  } else if (!meshActive()) {
     tft.setTextDatum(MC_DATUM);
     tft.setTextColor(C_MUTED);
     tft.drawString("Mesh is off. Tap On to talk to", SCR_W / 2, top + 40);
@@ -1805,7 +1826,7 @@ static void alarmEnd(bool snooze) {
 // ---------------------------------------------------------------- phone GPS: ask before a phone sets our position
 // Any phone on the hotspot can post a position, so the board's user has to allow the phone first (phonegate.h).
 static Screen phoneAskPrev = SC_HOME;
-static uint32_t phoneAskAddr = 0, phoneAskShownMs = 0;
+static uint32_t phoneAskAddr = 0, phoneAskCode = 0, phoneAskShownMs = 0, phoneAskTapMs = 0;
 static void drawPhoneAsk() {
   btns.clear();
   tft.fillScreen(C_BG);
@@ -1818,10 +1839,10 @@ static void drawPhoneAsk() {
   tft.drawString("its GPS position.", cx, y + step);
   tft.setTextFont(2);
   tft.setTextColor(C_MUTED);
-  tft.drawString("Allow only if the phone", cx, y + 3 * step);
-  tft.drawString("shows this number:", cx, y + 4 * step);
+  tft.drawString("Allow only if your phone", cx, y + 3 * step);
+  tft.drawString("shows this code:", cx, y + 4 * step);
   tft.setTextColor(C_TEXT);
-  tft.drawString(IPAddress(phoneAskAddr).toString(), cx, y + 5 * step + 4);
+  tft.drawString(String(phoneAskCode) + "   (" + IPAddress(phoneAskAddr).toString() + ")", cx, y + 5 * step + 4);
   int bh = SCR_W < 300 ? 40 : 56;
   addBtn(8, SCR_H - 2 * bh - 20, SCR_W - 16, bh, B_PHONE_OK, "Allow this phone");
   addBtn(8, SCR_H - bh - 8, SCR_W - 16, bh, B_PHONE_NO, "Refuse");
@@ -1837,17 +1858,20 @@ static void phoneAskCheck(uint32_t now) {
   static uint32_t nextMs = 0;
   if ((int32_t)(now - nextMs) < 0) return;
   nextMs = now + 500;
-  uint32_t addr = gpsPhoneAsking();
+  uint32_t code = 0;
+  uint32_t addr = gpsPhoneAsking(&code);
   if (screen == SC_PHONEASK) {
     if (addr != phoneAskAddr) phoneAskEnd();           // the phone went away
     else if (sleeping) phoneAskEnd();                  // no answer: it shows again when the screen is on
-    else if (now - phoneAskShownMs > 60000) { gpsPhoneAnswer(phoneAskAddr, false); phoneAskEnd(); }
+    else if (now - phoneAskShownMs > 60000) { gpsPhoneAnswer(phoneAskAddr, false, phoneAskCode); phoneAskEnd(); }
+    else if (code != phoneAskCode) { phoneAskCode = code; phoneAskTapMs = now; drawPhoneAsk(); }   // the phone has a new key
     return;
   }
   if (!addr || sleeping || screen == SC_ALARM || screen == SC_LIGHT) return;   // the phone keeps asking: it shows later
   phoneAskAddr = addr;
+  phoneAskCode = code;
   phoneAskPrev = screen;
-  phoneAskShownMs = now;
+  phoneAskShownMs = phoneAskTapMs = now;
   screen = SC_PHONEASK;
   drawPhoneAsk();
 }
@@ -2004,6 +2028,7 @@ static bool startSD() {
 static void startup() {
   if (!startSD()) {
     Serial.println("[sd] card NOT found");
+    meshSetKey(prefs.getString("mkey", "").c_str());   // the group key from the last start with a card
     startMesh();                                       // mesh works without a card (radio only, no hotspot)
     screen = SC_NOSD;
     redraw();
@@ -2306,6 +2331,7 @@ static void onButton(uint16_t id) {
     case B_LIGHT: enterLight(); break;
     case B_MESH: screen = SC_MESH; redraw(); break;
     case B_MESH_TOGGLE:
+      if (meshKeyTooShort()) break;                    // the mesh cannot start: do not change the saved setting
       meshEnabled = !meshEnabled;
       prefs.putBool("mesh", meshEnabled);
       if (meshEnabled) startMesh(); else meshEnd();
@@ -2332,9 +2358,10 @@ static void onButton(uint16_t id) {
     case B_ALARM_SNOOZE: alarmEnd(true); break;
     case B_PHONE_OK:
     case B_PHONE_NO:
-      // The question takes the screen with no warning: a tap aimed at the screen before must not answer it.
-      if (millis() - phoneAskShownMs < 1500) { redraw(); break; }
-      gpsPhoneAnswer(phoneAskAddr, id == B_PHONE_OK);
+      // The question takes the screen with no warning, and its code can change: a tap aimed at the screen
+      // before must not answer it.
+      if (millis() - phoneAskTapMs < 1500) { redraw(); break; }
+      gpsPhoneAnswer(phoneAskAddr, id == B_PHONE_OK, phoneAskCode);
       phoneAskEnd();
       break;
     case B_LOST: lostFromTriage = false; screen = SC_LOST; redraw(); break;

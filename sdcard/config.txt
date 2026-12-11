@@ -2,7 +2,12 @@
 # Wi-Fi network name that phones will see:
 ssid=SurvivalWiki
 # Leave blank for an open network (easiest in an emergency),
-# or set 8 or more characters to require a password:
+# or set 8 or more characters to require a password.
+# With 1 to 7 characters the hotspot does not start:
 password=
+# Mesh group key. Leave blank and the board talks to every board (any radio in range can then
+# send under any name). With a key of 8 or more characters, the board takes only messages from
+# boards with the same key, and boards without it do not hear this board:
+meshkey=
 # Wi-Fi channel 1-11:
 channel=6

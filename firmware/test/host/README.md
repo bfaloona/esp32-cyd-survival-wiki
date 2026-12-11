@@ -31,6 +31,7 @@ Each test file includes a header from `firmware/src/` that the firmware itself i
 | `textparse_tests.cpp` | `textparse.h` | `main.cpp` | Tab-separated catalog rows, `config.txt` rules, hex colors |
 | `web_tests.cpp` | `webtext.h` | `web.cpp` | JSON and QR escaping, form decoding, chat names, map file paths, phone positions |
 | `mapstore_tests.cpp` | `mapstore.h` | `main.cpp` | Saving the waypoint list and the GPS track: file format, a card with no maps folder, a failed save |
+| `meshauth_tests.cpp` | `meshauth.h` | `mesh.cpp` | The mesh group key: SHA-256 and HMAC against published values, and which packets a board with a key takes. |
 | `phonegate_tests.cpp` | `phonegate.h` | `gps.cpp`, `web.cpp` | Which phone on the hotspot may set the board's position: one phone, after the board's user allows it. |
 | `reqguard_tests.cpp` | `reqguard.h` | `web.cpp` | The size limits on one request to the plain web server. |
 | `touch_tests.cpp` | `touchcal.h` | `touch28.h` | Touch calibration from three taps, raw reading to pixel |
