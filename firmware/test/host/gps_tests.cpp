@@ -5,13 +5,18 @@
 #include "host_check.h"
 #include "nmea.h"
 
+// One received byte, handled the way gpsLoop in gps.cpp does.
+static void feedByte(NmeaLine &in, char c, GpsFix &fix, GpsTime &time, uint32_t nowMs) {
+  if (nmeaAdd(in, c)) nmeaEndOfLine(in, fix, time, nowMs);
+}
+
 struct Gps {
   NmeaLine in = {};
   GpsFix fix = {};
   GpsTime time = {};
 
   void feed(const char *text, uint32_t nowMs) {
-    for (const char *p = text; *p; p++) nmeaFeed(in, *p, fix, time, nowMs);
+    for (const char *p = text; *p; p++) feedByte(in, *p, fix, time, nowMs);
   }
 };
 
@@ -129,14 +134,14 @@ static void overlongLineIsDropped() {
   if (!in) abort();
   GpsFix fix = {};
   GpsTime time = {};
-  nmeaFeed(*in, '$', fix, time, 100);
+  feedByte(*in, '$', fix, time, 100);
   for (int i = 0; i < 300; i++) {            // three times the buffer
-    nmeaFeed(*in, 'x', fix, time, 100);
+    feedByte(*in, 'x', fix, time, 100);
     CHECK(in->len < sizeof(in->line));
   }
-  nmeaFeed(*in, '\n', fix, time, 100);
+  feedByte(*in, '\n', fix, time, 100);
   CHECK(fix.sentences == 0);
-  for (const char *p = GGA_MUNICH; *p; p++) nmeaFeed(*in, *p, fix, time, 200);   // the parser picks up again on the next line
+  for (const char *p = GGA_MUNICH; *p; p++) feedByte(*in, *p, fix, time, 200);   // the parser picks up again on the next line
   CHECK(fix.valid);
   CHECK(fix.sentences == 1);
   free(in);
@@ -146,9 +151,9 @@ static void splitFieldsStopsAtMax() {
   char s[] = "a,b,,d,e";
   char *f[3];
   CHECK(nmeaSplitFields(s, f, 3) == 3);
-  CHECK(!strcmp(f[0], "a"));
-  CHECK(!strcmp(f[1], "b"));
-  CHECK(!strcmp(f[2], ",d,e"));              // the rest stays in the last field
+  CHECK_STR(f[0], "a");
+  CHECK_STR(f[1], "b");
+  CHECK_STR(f[2], ",d,e");              // the rest stays in the last field
   char t[] = "";
   CHECK(nmeaSplitFields(t, f, 3) == 1);
 }

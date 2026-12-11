@@ -2,7 +2,8 @@
 # Builds and runs every host unit test in this folder. No PlatformIO, no ESP32 toolchain, no board.
 #   bash firmware/test/host/run.sh             all tests
 #   bash firmware/test/host/run.sh gps mesh    only gps_tests.cpp and mesh_tests.cpp
-# CXX picks the compiler (default g++).
+# CXX picks the compiler (default g++). SAN replaces the sanitizer flags: SAN= builds without them, for a
+# compiler that has no sanitizer libraries (MinGW).
 #
 # Each test file is built twice, as the English and as the Thai (LANG_TH) firmware.
 # -funsigned-char: plain char is unsigned on the ESP32, so bytes above 0x7F behave as they do on the board.
@@ -15,27 +16,19 @@ src="$here/../../src"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
-if [ $# -gt 0 ]; then
-  files=""
-  for name in "$@"; do files="$files $here/${name}_tests.cpp"; done
-else
-  files="$(ls "$here"/*_tests.cpp)"
-fi
+[ $# -gt 0 ] || set -- "$here"/*_tests.cpp
 
+san="${SAN--fsanitize=address,undefined -fno-sanitize-recover=all}"
 failed=0
-for file in $files; do
+for file in "$@"; do
+  case "$file" in *.cpp) ;; *) file="$here/${file}_tests.cpp" ;; esac
   name="$(basename "$file" .cpp)"
   for lang in en th; do
     flag=""
     [ "$lang" = th ] && flag="-DLANG_TH=1"
     echo "== $name ($lang)"
-    if "${CXX:-g++}" -std=c++17 -g -Wall -Wextra -funsigned-char \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        $flag -I "$src" "$file" -o "$out/$name-$lang" && "$out/$name-$lang"; then
-      :
-    else
-      failed=1
-    fi
+    "${CXX:-g++}" -std=c++17 -g -Wall -Wextra -funsigned-char \
+        $san $flag -I "$src" "$file" -o "$out/$name-$lang" && "$out/$name-$lang" || failed=1
   done
 done
 

@@ -3,6 +3,7 @@
 #pragma once
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 static int checksFailed = 0;
 
@@ -20,6 +21,16 @@ static int checksFailed = 0;
     double a_ = (a), b_ = (b); \
     if (!(std::fabs(a_ - b_) <= (tol))) { \
       if (checksFailed < 20) printf("\n    line %d: CHECK_NEAR(%s, %s): %.9g and %.9g", __LINE__, #a, #b, a_, b_); \
+      checksFailed++; \
+    } \
+  } while (0)
+
+// two C strings hold the same text
+#define CHECK_STR(a, b) \
+  do { \
+    const char *a_ = (a), *b_ = (b); \
+    if (strcmp(a_, b_) != 0) { \
+      if (checksFailed < 20) printf("\n    line %d: CHECK_STR(%s, %s): \"%s\" and \"%s\"", __LINE__, #a, #b, a_, b_); \
       checksFailed++; \
     } \
   } while (0)

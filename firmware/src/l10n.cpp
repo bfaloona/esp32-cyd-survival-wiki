@@ -5,6 +5,7 @@
 #include "utf8.h"
 #include "thai_font_data.h"
 #include "th_lookup.h"
+#include "th_strings.h"
 
 extern L10nTft tft;
 
@@ -15,16 +16,16 @@ bool l10nIsThai(const char *s) { return thIsThai(s); }
 const char *l10nTr(const char *s) {
   if (!s || !*s) return s;
   if (l10nIsThai(s)) return s;
-  const char *t = thFind(s);
+  const char *t = thFind(TH_STR, TH_STR_N, s);
   if (t) return t;
   static String out;
   const char *tail = nullptr;
-  const char *p = thCountTail(s, tail);              // "6 arts.": keep the count and translate the end
+  const char *p = thCountTail(TH_STR, TH_STR_N, s, tail);              // "6 arts.": keep the count and translate the end
   if (p) { out = String(s).substring(0, p - s); out += tail; return out.c_str(); }
   return s;
 }
 
-bool l10nHas(const char *s) { return s && (l10nIsThai(s) || thFind(s) != nullptr); }
+bool l10nHas(const char *s) { return s && (l10nIsThai(s) || thFind(TH_STR, TH_STR_N, s) != nullptr); }
 bool l10nActive() { return true; }
 bool l10nBegin() { return true; }
 

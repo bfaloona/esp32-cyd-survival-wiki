@@ -42,6 +42,8 @@ The tests do not touch the display, the touch chip, the SD card, Wi-Fi, the ESP-
 
 `run.sh` builds each test file twice, as the English firmware and as the Thai firmware (`-DLANG_TH=1`), and runs both.
 
+A compiler with no sanitizer libraries (MinGW on Windows) can build with `SAN= bash firmware/test/host/run.sh`. That run does not catch a read past the end of a buffer, so the sanitizer run in CI stays the reference.
+
 - `-funsigned-char`: plain `char` is unsigned on the ESP32. With this flag, bytes above 0x7F behave on the desktop as they do on the board.
 - `-fsanitize=address,undefined`: a read or write past a buffer stops the run. Several tests depend on this.
 

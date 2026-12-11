@@ -3,12 +3,13 @@
 #include <string>
 
 #include "host_check.h"
+#include "meshcore.h"
 #include "webtext.h"
 
 static std::string jsonEsc(const char *s) { std::string o; jsonEscTo(o, s); return o; }
 static std::string urlDecode(const char *s) { std::string o; urlDecodeTo(o, s); return o; }
-static std::string qrEscape(const char *s) { std::string o; qrEscapeTo(o, s); return o; }
-static std::string chatName(const char *s, size_t max = 11) { std::string o; chatNameTo(o, s, max); return o; }
+static std::string qrEscape(const std::string &s) { std::string o; qrEscapeTo(o, s.data(), s.size()); return o; }
+static std::string chatName(const std::string &s, size_t max = MESH_NAME_LEN - 1) { std::string o; chatNameTo(o, s.data(), s.size(), max); return o; }
 
 static void jsonEscapesQuotesAndBackslashes() {
   CHECK(jsonEsc("plain text") == "plain text");
@@ -60,16 +61,16 @@ static void chatNameStopsAtTheLimit() {
   CHECK(chatName("a!b!c!d!e!f!g!h!i!j!k!l!m") == "abcdefghijk");   // the limit counts kept characters
   CHECK(chatName("abc", 0) == "");
   std::string name = "Jim";                                    // text already in the name counts toward the limit
-  chatNameTo(name, " Smith and Sons", 8);
+  chatNameTo(name, " Smith and Sons", 15, 8);
   CHECK(name == "Jim Smit");
 }
 
 static void mapPathAcceptsTilesAndTheCenterFile() {
   char path[72];
   CHECK(webMapPath("/maps/13/1312/2860.jpg", path, sizeof(path)));
-  CHECK(!strcmp(path, "/maps/13/1312/2860.jpg"));
+  CHECK_STR(path, "/maps/13/1312/2860.jpg");
   CHECK(webMapPath("/maps/center.txt?t=123", path, sizeof(path)));
-  CHECK(!strcmp(path, "/maps/center.txt"));                    // the query string is not part of the file name
+  CHECK_STR(path, "/maps/center.txt");                    // the query string is not part of the file name
   CHECK(webMapPath("/maps/", path, sizeof(path)));
 }
 
@@ -90,7 +91,7 @@ static void mapPathRejectsClimbingOut() {
   CHECK(!webMapPath("/maps/13/../../config.txt", path, sizeof(path)));
   CHECK(!webMapPath("/maps/..", path, sizeof(path)));
   CHECK(webMapPath("/maps/a.jpg?x=..", path, sizeof(path)));   // ".." in the query is cut off before the check
-  CHECK(!strcmp(path, "/maps/a.jpg"));
+  CHECK_STR(path, "/maps/a.jpg");
 }
 
 static void mapPathRejectsWhatDoesNotFit() {

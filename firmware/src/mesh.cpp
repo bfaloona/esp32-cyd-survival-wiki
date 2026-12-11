@@ -3,8 +3,6 @@
 #include <esp_now.h>
 #include <esp_wifi.h>
 
-typedef MeshPkt Pkt;
-
 static const uint8_t BCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 static bool active = false;
@@ -45,7 +43,7 @@ static int8_t rssiFor(const uint8_t *mac) {
 
 // Receive queue (filled from the Wi-Fi task, drained in meshLoop)
 #define RXQ 8
-struct Rx { Pkt p; int8_t rssi; };
+struct Rx { MeshPkt p; int8_t rssi; };
 static Rx rxq[RXQ];
 static volatile int rxHead = 0, rxTail = 0;
 static portMUX_TYPE rxMux = portMUX_INITIALIZER_UNLOCKED;
@@ -53,7 +51,7 @@ static portMUX_TYPE rxMux = portMUX_INITIALIZER_UNLOCKED;
 static MeshSeen seen;        // duplicate filter
 
 // Re-broadcasts waiting for their random delay
-struct Pending { Pkt p; uint32_t due; bool used; };
+struct Pending { MeshPkt p; uint32_t due; bool used; };
 static Pending pend[12];
 
 static bool myPosValid = false;
@@ -91,11 +89,11 @@ static void notePeer(const char *name, int rssi, bool hasPos = false, double lat
 }
 
 static void onRecv(const uint8_t *mac, const uint8_t *data, int len) {
-  if (len != (int)sizeof(Pkt)) return;
+  if (len != (int)sizeof(MeshPkt)) return;
   int8_t rssi = rssiFor(mac);
   portENTER_CRITICAL(&rxMux);
   int next = (rxHead + 1) % RXQ;
-  if (next != rxTail) { memcpy(&rxq[rxHead].p, data, sizeof(Pkt)); rxq[rxHead].rssi = rssi; rxHead = next; }
+  if (next != rxTail) { memcpy(&rxq[rxHead].p, data, sizeof(MeshPkt)); rxq[rxHead].rssi = rssi; rxHead = next; }
   portEXIT_CRITICAL(&rxMux);
 }
 
@@ -161,14 +159,14 @@ void meshEnd() {
   for (auto &p : pend) p.used = false;
 }
 
-static void txPkt(const Pkt &p) { esp_now_send(BCAST, (const uint8_t *)&p, sizeof(Pkt)); }
+static void txPkt(const MeshPkt &p) { esp_now_send(BCAST, (const uint8_t *)&p, sizeof(MeshPkt)); }
 
 static bool sendAs(const char *from, const char *text) {
   if (!active) return false;
   uint32_t now = millis();
   if (now - lastSendMs < 700) return false;      // simple rate limit
   lastSendMs = now;
-  Pkt p;
+  MeshPkt p;
   meshMakeText(p, esp_random(), from, text);
   seen.mark(meshKeyOf(p));
   addLog(p.from, p.text, true, p.id);
@@ -202,10 +200,11 @@ bool meshQueueSend(const char *from, const char *text) {
 }
 
 // Pass a packet on with one hop fewer, after a short random delay so boards don't all talk at once.
-static void relay(const Pkt &p, uint32_t now) {
+static void relay(const MeshPkt &p, uint32_t now) {
+  if (p.ttl <= 1) return;                        // no hops left
   for (auto &q : pend) {
     if (q.used) continue;
-    if (!meshRelayCopy(p, q.p)) return;
+    meshRelayCopy(p, q.p);
     q.due = now + 30 + (esp_random() % 120);
     q.used = true;
     return;
@@ -239,11 +238,11 @@ void meshLoop() {
   }
   // drain received packets
   while (true) {
-    Pkt p;
+    MeshPkt p;
     int8_t rssi = 0;
     portENTER_CRITICAL(&rxMux);
     bool have = rxTail != rxHead;
-    if (have) { memcpy(&p, &rxq[rxTail].p, sizeof(Pkt)); rssi = rxq[rxTail].rssi; rxTail = (rxTail + 1) % RXQ; }
+    if (have) { memcpy(&p, &rxq[rxTail].p, sizeof(MeshPkt)); rssi = rxq[rxTail].rssi; rxTail = (rxTail + 1) % RXQ; }
     portEXIT_CRITICAL(&rxMux);
     if (!have) break;
     switch (meshClassify(p, myName, seen)) {
@@ -275,7 +274,7 @@ void meshLoop() {
   }
   if ((int32_t)(now - nextHello) >= 0) {           // hello ping: direct neighbours only, not passed on
     nextHello = now + (myPosValid ? POS_MS : HELLO_MS);
-    Pkt h;
+    MeshPkt h;
     meshMakeHello(h, esp_random(), myName, myPosValid, myLat, myLon);
     txPkt(h);
   }
@@ -317,8 +316,9 @@ void meshMarkRead() { unread = 0; }
 int meshPeersHeard() { return peers.heard(millis()); }
 
 int meshPeerList(MeshPeer *out, int max) {
+  uint32_t now = millis();
   portENTER_CRITICAL(&dataMux);
-  int n = peers.list(out, max, millis());
+  int n = peers.list(out, max, now);
   portEXIT_CRITICAL(&dataMux);
   return n;
 }

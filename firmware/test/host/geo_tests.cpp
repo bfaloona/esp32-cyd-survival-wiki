@@ -36,7 +36,7 @@ static void cardinalNames() {
     {0, "N"}, {22.4, "N"}, {22.5, "NE"}, {45, "NE"}, {90, "E"}, {135, "SE"}, {180, "S"},
     {225, "SW"}, {270, "W"}, {315, "NW"}, {337.4, "NW"}, {337.5, "N"}, {359.9, "N"}, {360, "N"},
   };
-  for (auto &c : cases) CHECK(!strcmp(cardinal(c.deg), c.want));
+  for (auto &c : cases) CHECK_STR(cardinal(c.deg), c.want);
 }
 
 static void distanceText() {
@@ -54,10 +54,10 @@ static void distanceText() {
     {1234567, "1235 km", "767.1 mi"},
   };
   for (auto &c : cases) {
-    fmtDist(b, sizeof(b), c.m);
-    CHECK(!strcmp(b, c.metric));
-    fmtDistImp(b, sizeof(b), c.m);
-    CHECK(!strcmp(b, c.imperial));
+    fmtDistTo(b, sizeof(b), c.m);
+    CHECK_STR(b, c.metric);
+    fmtDistImpTo(b, sizeof(b), c.m);
+    CHECK_STR(b, c.imperial);
   }
 }
 

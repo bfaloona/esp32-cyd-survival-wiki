@@ -1,5 +1,5 @@
 // NMEA sentence parser for the GPS module, with no Arduino or board code, so it also builds for the
-// host tests (firmware/test/host). gps.cpp feeds it the serial bytes and the current millis().
+// host tests (firmware/test/host). gps.cpp feeds it the serial bytes, and millis() when a line ends.
 #pragma once
 #include <stdint.h>
 #include <stdlib.h>
@@ -21,14 +21,14 @@ struct GpsFix {
 
 // GPS time (UTC from the NMEA RMC sentence)
 struct GpsTime {
-  uint32_t epoch, syncMs;   // epoch seconds at the last stamp, and millis() then
-  bool seen;
+  uint32_t epoch = 0, syncMs = 0;   // epoch seconds at the last stamp, and millis() then
+  bool seen = false;
 };
 
 // The sentence being received, one byte at a time
 struct NmeaLine {
-  char line[100];
-  uint8_t len;
+  char line[100] = {};
+  uint8_t len = 0;
 };
 
 inline int nmeaHex(char c) { return c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : -1; }
@@ -76,26 +76,27 @@ inline void nmeaHandle(char *s, GpsFix &fix, GpsTime &time, uint32_t nowMs) {   
   }
 }
 
-// A whole line has arrived. Returns true when its checksum was good (the sentence counts, even if it is a
-// type the parser does not use).
-inline bool nmeaEndOfLine(NmeaLine &in, GpsFix &fix, GpsTime &time, uint32_t nowMs) {
+// A whole line has arrived. A line with a good checksum counts as a sentence, even if it is a type the
+// parser does not use.
+inline void nmeaEndOfLine(NmeaLine &in, GpsFix &fix, GpsTime &time, uint32_t nowMs) {
   char *line = in.line;
   line[in.len] = 0; in.len = 0;
-  if (line[0] != '$') return false;
+  if (line[0] != '$') return;
   char *star = strchr(line, '*');
-  if (!star || !star[1] || !star[2]) return false;
+  if (!star || !star[1] || !star[2]) return;
   uint8_t sum = 0; for (char *p = line + 1; p < star; p++) sum ^= (uint8_t)*p;
   int hi = nmeaHex(star[1]), lo = nmeaHex(star[2]);
-  if (hi < 0 || lo < 0 || sum != (uint8_t)(hi * 16 + lo)) return false;   // bad checksum: ignore
+  if (hi < 0 || lo < 0 || sum != (uint8_t)(hi * 16 + lo)) return;   // bad checksum: ignore
   *star = 0; fix.sentences++;
   nmeaHandle(line + 1, fix, time, nowMs);
-  return true;
 }
 
-inline void nmeaFeed(NmeaLine &in, char c, GpsFix &fix, GpsTime &time, uint32_t nowMs) {
-  if (c == '\n' || c == '\r') { if (in.len) nmeaEndOfLine(in, fix, time, nowMs); }
-  else if (in.len < sizeof(in.line) - 1) in.line[in.len++] = c;
+// Adds one received byte. Returns true when a whole line is waiting: call nmeaEndOfLine next.
+inline bool nmeaAdd(NmeaLine &in, char c) {
+  if (c == '\n' || c == '\r') return in.len != 0;
+  if (in.len < sizeof(in.line) - 1) in.line[in.len++] = c;
   else in.len = 0;                                   // overlong line: drop it
+  return false;
 }
 
 #define GPS_STALE_MS 10000     // a module fix older than this no longer counts

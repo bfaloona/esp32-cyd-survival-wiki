@@ -119,15 +119,15 @@ static String buildMeshJson(uint32_t since) {
     if (!first) j += ',';
     first = false;
     j += "{\"n\":" + String(msgs[i].seq) + ",\"c\":" + String(msgs[i].ackN) + ",\"k\":[";
-    for (int k = 0; k < 6 && k < msgs[i].ackN; k++) {
+    for (int k = 0; k < MESH_ACK_NAMES && k < msgs[i].ackN; k++) {
       if (k) j += ',';
       j += "\"" + jsonEsc(msgs[i].ack[k]) + "\"";
     }
     j += "]}";
   }
   j += "],\"peers\":[";
-  MeshPeer pl[8];
-  int pn = meshPeerList(pl, 8);
+  MeshPeer pl[MESH_PEERS];
+  int pn = meshPeerList(pl, MESH_PEERS);
   for (int i = 0; i < pn; i++) {
     if (i) j += ',';
     float d = meshDistanceM(pl[i].rssi);
@@ -141,7 +141,7 @@ static String buildMeshJson(uint32_t since) {
 // A message typed on a phone: clean the name, trim the text, and queue it for the mesh.
 static bool phoneSend(String from, String text) {
   String name;
-  chatNameTo(name, from.c_str(), MESH_NAME_LEN - 1);
+  chatNameTo(name, from.c_str(), from.length(), MESH_NAME_LEN - 1);
   name.trim();
   text.trim();
   if (text.length() > CHAT_TEXT_MAX) text = text.substring(0, CHAT_TEXT_MAX);
@@ -382,7 +382,7 @@ String webIP() { return apIP.toString(); }
 
 static String qrEscape(const String &s) {
   String o;
-  qrEscapeTo(o, s.c_str());
+  qrEscapeTo(o, s.c_str(), s.length());
   return o;
 }
 

@@ -65,23 +65,23 @@ static void clockText() {
     {23, 59, 59, "23:59", "23:59:59", "11:59 PM", "11:59:59 PM"},
   };
   for (auto &c : cases) {
-    fmtClock(b, sizeof(b), c.h, c.mi, c.s, false, true);  CHECK(!strcmp(b, c.h24));
-    fmtClock(b, sizeof(b), c.h, c.mi, c.s, true, true);   CHECK(!strcmp(b, c.h24s));
-    fmtClock(b, sizeof(b), c.h, c.mi, c.s, false, false); CHECK(!strcmp(b, c.h12));
-    fmtClock(b, sizeof(b), c.h, c.mi, c.s, true, false);  CHECK(!strcmp(b, c.h12s));
+    fmtClockTo(b, sizeof(b), c.h, c.mi, c.s, false, true);  CHECK_STR(b, c.h24);
+    fmtClockTo(b, sizeof(b), c.h, c.mi, c.s, true, true);   CHECK_STR(b, c.h24s);
+    fmtClockTo(b, sizeof(b), c.h, c.mi, c.s, false, false); CHECK_STR(b, c.h12);
+    fmtClockTo(b, sizeof(b), c.h, c.mi, c.s, true, false);  CHECK_STR(b, c.h12s);
   }
 }
 
 static void zoneLabelAndDurationText() {
   char b[TIME_TEXT_LEN];
-  fmtTzLabel(b, sizeof(b), 0, false, false);   CHECK(!strcmp(b, "UTC+0"));
-  fmtTzLabel(b, sizeof(b), -8, false, true);   CHECK(!strcmp(b, "UTC-8 (auto)"));
-  fmtTzLabel(b, sizeof(b), 7, true, false);    CHECK(!strcmp(b, "UTC+7 DST"));
-  fmtTzLabel(b, sizeof(b), -11, true, true);   CHECK(!strcmp(b, "UTC-11 DST (auto)"));   // the longest label
+  fmtTzLabelTo(b, sizeof(b), 0, false, false);   CHECK_STR(b, "UTC+0");
+  fmtTzLabelTo(b, sizeof(b), -8, false, true);   CHECK_STR(b, "UTC-8 (auto)");
+  fmtTzLabelTo(b, sizeof(b), 7, true, false);    CHECK_STR(b, "UTC+7 DST");
+  fmtTzLabelTo(b, sizeof(b), -11, true, true);   CHECK_STR(b, "UTC-11 DST (auto)");   // the longest label
   CHECK(strlen(b) < TIME_TEXT_LEN);
-  fmtHMS(b, sizeof(b), 0);        CHECK(!strcmp(b, "0:00:00"));
-  fmtHMS(b, sizeof(b), 3725);     CHECK(!strcmp(b, "1:02:05"));
-  fmtHMS(b, sizeof(b), 359999);   CHECK(!strcmp(b, "99:59:59"));
+  fmtHMSTo(b, sizeof(b), 0);        CHECK_STR(b, "0:00:00");
+  fmtHMSTo(b, sizeof(b), 3725);     CHECK_STR(b, "1:02:05");
+  fmtHMSTo(b, sizeof(b), 359999);   CHECK_STR(b, "99:59:59");
 }
 
 // ---------- sun ----------

@@ -19,10 +19,10 @@ static void packetLayoutMatchesTheRadioFormat() {
 static void sanitizeReplacesNonPrintableBytes() {
   char s[8] = {'a', '\n', (char)0xE0, 127, '~', ' ', 'z', 'q'};   // no terminator: the last byte is forced to 0
   meshSanitize(s, sizeof(s));
-  CHECK(!strcmp(s, "a???~ z"));
+  CHECK_STR(s, "a???~ z");
   char full[4] = {'a', 'b', 'c', 'd'};
   meshSanitize(full, sizeof(full));
-  CHECK(!strcmp(full, "abc"));
+  CHECK_STR(full, "abc");
 }
 
 static void makeTextCutsAndCleans() {
@@ -33,11 +33,11 @@ static void makeTextCutsAndCleans() {
   meshMakeText(p, 0x1234, "A very long board name", longText);
   CHECK(p.magic == MESH_MAGIC && p.ver == MESH_VER && p.ttl == MESH_TTL && p.rsv == 0);
   CHECK(p.id == 0x1234);
-  CHECK(!strcmp(p.from, "A very long"));     // 11 characters and the terminator
+  CHECK_STR(p.from, "A very long");     // 11 characters and the terminator
   CHECK(strlen(p.text) == MESH_TEXT_LEN - 1);
   meshMakeText(p, 1, "T\xC3\xA9st", "tab\there");
-  CHECK(!strcmp(p.from, "T??st"));
-  CHECK(!strcmp(p.text, "tab?here"));
+  CHECK_STR(p.from, "T??st");
+  CHECK_STR(p.text, "tab?here");
 }
 
 static void keyDependsOnIdAndSender() {
@@ -153,7 +153,7 @@ static void relayCountsDownHops() {
   while (meshRelayCopy(p, out)) { p = out; hops++; }
   CHECK(hops == MESH_TTL - 1);
   CHECK(p.ttl == 1);
-  CHECK(!strcmp(p.text, "hello"));
+  CHECK_STR(p.text, "hello");
   MeshPkt h;
   meshMakeHello(h, 1, "Jim", false, 0, 0);
   CHECK(!meshRelayCopy(h, out));             // hellos reach direct neighbours only
@@ -186,9 +186,9 @@ static void logKeepsNewestTwelve() {
   CHECK(log.n == MESH_LOG);
   CHECK(log.seq == MESH_LOG + 3);
   CHECK(log.changes == MESH_LOG + 3);
-  CHECK(!strcmp(log.v[0].text, "msg 4"));
+  CHECK_STR(log.v[0].text, "msg 4");
   CHECK(log.v[0].seq == 4);
-  CHECK(!strcmp(log.v[MESH_LOG - 1].text, "msg 15"));
+  CHECK_STR(log.v[MESH_LOG - 1].text, "msg 15");
   CHECK(log.v[MESH_LOG - 1].ms == 15000);
   CHECK(log.v[MESH_LOG - 1].id == 115);
 
@@ -239,10 +239,10 @@ static void ackKeepsSixNamesAndStopsAt250() {
     log.noteAck(7, who);
   }
   CHECK(log.v[0].ackN == 250);               // the count is one byte: it must not wrap round to 0
-  CHECK(!strcmp(log.v[0].ack[0], "B0"));
-  CHECK(!strcmp(log.v[0].ack[MESH_ACK_NAMES - 1], "B5"));
-  CHECK(!strcmp(log.v[1].from, "Jim"));      // the message after it in the log was not written over
-  CHECK(!strcmp(log.v[1].text, "the next message"));
+  CHECK_STR(log.v[0].ack[0], "B0");
+  CHECK_STR(log.v[0].ack[MESH_ACK_NAMES - 1], "B5");
+  CHECK_STR(log.v[1].from, "Jim");      // the message after it in the log was not written over
+  CHECK_STR(log.v[1].text, "the next message");
 }
 
 static void peersAreListedStrongestFirst() {
@@ -269,7 +269,7 @@ static void peersDropOutAfterTwoMinutes() {
   CHECK(peers.heard(1000 + HEARD_MS - 1) == 2);
   CHECK(peers.heard(1000 + HEARD_MS) == 1);
   CHECK(peers.list(out, MESH_PEERS, 1000 + HEARD_MS) == 1);
-  CHECK(!strcmp(out[0].name, "Sam"));
+  CHECK_STR(out[0].name, "Sam");
 }
 
 static void peerSignalIsSmoothed() {

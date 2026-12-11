@@ -101,7 +101,7 @@ static_assert(B_TRIP_RESET < B_QUICK_BASE, "button ids overlap the quick-message
 
 static bool articleFromTriage = false;               // the open guide came from the triage assistant
 static const TriNode *triCur = &TRIAGE[0];
-static const TriNode *triStack[8];
+static const TriNode *triStack[TRI_STACK];
 static int triDepth = 0;
 static bool articleFromLost = false;                 // the open guide came from the I'm lost screen
 static int gotoIdx = 0;                              // waypoint the Go to arrow points at
@@ -884,8 +884,8 @@ static void drawNear() {
   btns.clear();
   tft.fillScreen(C_BG);
   drawHeader("Nearby", true);
-  MeshPeer pl[8];
-  int n = meshPeerList(pl, 8);
+  MeshPeer pl[MESH_PEERS];
+  int n = meshPeerList(pl, MESH_PEERS);
   int rh = (SCR_W < 300) ? 40 : 48;
   int y = CONTENT_Y + 6;
   tft.setTextFont(2);
@@ -934,8 +934,8 @@ static void drawRadar() {
   tft.fillScreen(C_BG);
   drawHeader("Radar", true);
   GpsFix g = gpsGet();
-  MeshPeer pl[8];
-  int n = meshPeerList(pl, 8);
+  MeshPeer pl[MESH_PEERS];
+  int n = meshPeerList(pl, MESH_PEERS);
   int listH = (SCR_W < 300) ? 52 : 66;
   int R = min(SCR_W / 2 - 12, (CONTENT_H - listH - 14) / 2);
   int cx = SCR_W / 2, cy = CONTENT_Y + 8 + R;
@@ -1189,8 +1189,8 @@ static void mapDrawOverlays() {
     tft.fillTriangle(sx, sy + 6, sx - 5, sy, sx + 5, sy, c);
     mapDrawLabel(wps[i].name, sx + 7, sy - 5, NC(TFT_WHITE));
   }
-  MeshPeer pl[8];
-  int n = meshPeerList(pl, 8);
+  MeshPeer pl[MESH_PEERS];
+  int n = meshPeerList(pl, MESH_PEERS);
   for (int i = 0; i < n; i++) {                         // boards that share their position
     if (!pl[i].hasPos || pl[i].posAgeS > 300) continue;
     if (!mapToScreen(pl[i].lat, pl[i].lon, sx, sy)) continue;
@@ -1354,7 +1354,7 @@ static void triPick(int i) {
   }
   for (int k = 0; k < N_TRIAGE; k++) {
     if (!strcmp(TRIAGE[k].id, to)) {
-      if (triDepth < 8) triStack[triDepth++] = triCur;
+      if (triDepth < TRI_STACK) triStack[triDepth++] = triCur;
       triCur = &TRIAGE[k];
       drawTriage();
       return;
@@ -1448,12 +1448,12 @@ static void gsSay(const char *s) { snprintf(gsToast, sizeof(gsToast), "%s", s); 
 
 static String fmtDist(double m) {
   char b[GEO_TEXT_LEN];
-  fmtDist(b, sizeof(b), m);
+  fmtDistTo(b, sizeof(b), m);
   return String(b);
 }
 static String fmtDistImp(double m) {
   char b[GEO_TEXT_LEN];
-  fmtDistImp(b, sizeof(b), m);
+  fmtDistImpTo(b, sizeof(b), m);
   return String(b);
 }
 
@@ -1474,7 +1474,7 @@ static int tzOffsetHours() {
 }
 static String fmtClock(int h, int mi, int s, bool withSec) {
   char b[TIME_TEXT_LEN];
-  fmtClock(b, sizeof(b), h, mi, s, withSec, clock24);
+  fmtClockTo(b, sizeof(b), h, mi, s, withSec, clock24);
   return String(b);
 }
 static String fmtLocalEpoch(uint32_t epochUtc, bool withSec) {
@@ -1483,7 +1483,7 @@ static String fmtLocalEpoch(uint32_t epochUtc, bool withSec) {
 }
 static String tzLabel() {
   char b[TIME_TEXT_LEN];
-  fmtTzLabel(b, sizeof(b), tzOffsetHours(), tzDst, tzAuto);
+  fmtTzLabelTo(b, sizeof(b), tzOffsetHours(), tzDst, tzAuto);
   return String(b);
 }
 
@@ -1709,7 +1709,7 @@ static void tripLoop(uint32_t now) {
 
 static String fmtHMS(uint32_t s) {
   char b[TIME_TEXT_LEN];
-  fmtHMS(b, sizeof(b), s);
+  fmtHMSTo(b, sizeof(b), s);
   return String(b);
 }
 

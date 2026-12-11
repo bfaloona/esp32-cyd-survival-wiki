@@ -40,7 +40,9 @@ void gpsBegin() {
 }
 
 void gpsLoop() {
-  while (Serial2.available()) nmeaFeed(nmeaIn, Serial2.read(), fix, gpsTime, millis());
+  while (Serial2.available()) {
+    if (nmeaAdd(nmeaIn, Serial2.read())) nmeaEndOfLine(nmeaIn, fix, gpsTime, millis());
+  }
   if (gpsFixStale(fix, millis())) fix.valid = false;
 }
 

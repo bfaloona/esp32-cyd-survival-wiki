@@ -69,18 +69,14 @@ void Doc::free() {
 }
 
 #ifdef LANG_TH
-static char tmp[768];
+static char tmp[DOC_THAI_LINE_BYTES + 8];   // 768: the longest Thai line that wrap measures has to fit
+static const bool SLICE_UTF8 = true;
 #else
 static char tmp[256];
+static const bool SLICE_UTF8 = false;
 #endif
 
-static const char *slice(const char *b, int start, int n) {
-#ifdef LANG_TH
-  return docSlice(tmp, sizeof(tmp), b, start, n, true);
-#else
-  return docSlice(tmp, sizeof(tmp), b, start, n, false);
-#endif
-}
+static const char *slice(const char *b, int start, int n) { return docSlice(tmp, sizeof(tmp), b, start, n, SLICE_UTF8); }
 
 void Doc::wrap(int start, int end, int x0, int width, uint8_t style) {
   setStyleFont(style);

@@ -58,8 +58,12 @@ struct MeshPeer {
 };
 
 // Copies as much of src as fits and always ends dst with 0 (the same result as strlcpy, which a desktop
-// C library may not have).
-inline void meshCopy(char *dst, const char *src, size_t cap) { snprintf(dst, cap, "%s", src); }
+// C library may not have). cap must be at least 1.
+inline void meshCopy(char *dst, const char *src, size_t cap) {
+  size_t n = 0;
+  while (n + 1 < cap && src[n]) { dst[n] = src[n]; n++; }
+  dst[n] = 0;
+}
 
 inline void meshSanitize(char *s, size_t n) {
   s[n - 1] = 0;
@@ -75,8 +79,8 @@ inline uint32_t meshKeyOf(const MeshPkt &p) {
 // Duplicate filter: the keys of the last SEEN_N packets
 #define SEEN_N 64
 struct MeshSeen {
-  uint32_t seen[SEEN_N];
-  int pos;
+  uint32_t seen[SEEN_N] = {};
+  int pos = 0;
   bool before(uint32_t k) const {
     for (int i = 0; i < SEEN_N; i++) if (seen[i] == k) return true;
     return false;
@@ -156,10 +160,10 @@ inline MeshRx meshClassify(MeshPkt &p, const char *myName, MeshSeen &seen) {
 
 // ---- the message log (newest last) ----
 struct MeshLog {
-  MeshMsg v[MESH_LOG];
-  int n;
-  uint32_t seq;         // sequence number of the newest message
-  uint32_t changes;     // seq plus every "got it" reply
+  MeshMsg v[MESH_LOG] = {};
+  int n = 0;
+  uint32_t seq = 0;     // sequence number of the newest message
+  uint32_t changes = 0; // seq plus every "got it" reply
 
   void add(const char *from, const char *text, bool mine, uint32_t id, uint32_t nowMs) {
     if (n == MESH_LOG) { memmove(&v[0], &v[1], sizeof(MeshMsg) * (MESH_LOG - 1)); n--; }
@@ -203,7 +207,7 @@ struct MeshLog {
 struct MeshPeerSlot { char name[MESH_NAME_LEN]; uint32_t ms; int8_t rssi; bool hasPos; double lat, lon; uint32_t posMs; };   // rssi 0 = never measured
 
 struct MeshPeers {
-  MeshPeerSlot p[MESH_PEERS];
+  MeshPeerSlot p[MESH_PEERS] = {};
 
   // rssi is only passed for frames that came straight from the author (not a relay), 0 otherwise.
   void note(const char *name, int rssi, uint32_t nowMs, bool hasPos = false, double lat = 0, double lon = 0) {

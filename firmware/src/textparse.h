@@ -20,12 +20,11 @@ inline TextSpan textTrim(const char *line, TextSpan s) {
 // trimmed, and moves pos past it. Returns false when the line has no more fields. An empty line has one
 // empty field, and a line that ends with a tab has an empty last field.
 inline bool tabNext(const char *line, int &pos, TextSpan &field) {
-  int len = (int)strlen(line);
-  if (pos > len) return false;
-  const char *t = strchr(line + pos, '\t');
-  int end = t ? (int)(t - line) : len;
+  if (pos < 0) return false;
+  int end = pos;
+  while (line[end] && line[end] != '\t') end++;
   field = textTrim(line, {pos, end - pos});
-  pos = end + 1;
+  pos = line[end] ? end + 1 : -1;                    // -1: that was the last field
   return true;
 }
 

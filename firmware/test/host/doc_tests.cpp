@@ -114,14 +114,10 @@ static void sliceCutsToTheBuffer() {
 
 // ---------- wrapping ----------
 
-struct Line { std::string text; };
-
 // Every byte is 10 pixels wide, except that Thai marks and the zero width space take no room.
 struct FixedFont {
   const char *buf;
-  int calls = 0;
   int operator()(int start, int n) {
-    calls++;
     int w = 0, p = start;
     while (p < start + n) {
       uint32_t cp = utf8Decode(buf, start + n, p);

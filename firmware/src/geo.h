@@ -32,13 +32,13 @@ inline const char *cardinal(double deg) {
 
 #define GEO_TEXT_LEN 24   // room for every text the functions below write
 
-inline void fmtDist(char *b, size_t cap, double m) {
+inline void fmtDistTo(char *b, size_t cap, double m) {
   if (m < 1000) snprintf(b, cap, "%d m", (int)(m + 0.5));
   else if (m < 100000) snprintf(b, cap, "%.1f km", m / 1000.0);
   else snprintf(b, cap, "%d km", (int)(m / 1000.0 + 0.5));
 }
 
-inline void fmtDistImp(char *b, size_t cap, double m) {
+inline void fmtDistImpTo(char *b, size_t cap, double m) {
   double ft = m * 3.28084;
   if (ft < 1000) snprintf(b, cap, "%d ft", (int)(ft + 0.5));
   else snprintf(b, cap, "%.1f mi", m / 1609.344);

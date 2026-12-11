@@ -5,7 +5,6 @@
 #pragma once
 #include <ctype.h>
 #include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -31,20 +30,21 @@ void urlDecodeTo(Str &o, const char *s) {
   }
 }
 
-// Adds s to o with the characters that have a meaning in a Wi-Fi QR code escaped.
+// Adds the len bytes of s to o with the characters that have a meaning in a Wi-Fi QR code escaped.
 template <class Str>
-void qrEscapeTo(Str &o, const char *s) {
-  for (; *s; s++) {
-    char c = *s;
+void qrEscapeTo(Str &o, const char *s, size_t len) {
+  for (size_t i = 0; i < len; i++) {
+    char c = s[i];
     if (c == '\\' || c == ';' || c == ',' || c == ':' || c == '"') o += '\\';
     o += c;
   }
 }
 
-// Adds the characters of `from` that a chat name may hold, until the name has maxLen characters.
+// Adds the characters of `from` (fromLen bytes) that a chat name may hold, until the name has maxLen
+// characters.
 template <class Str>
-void chatNameTo(Str &name, const char *from, size_t maxLen) {
-  for (size_t i = 0; from[i] && name.length() < maxLen; i++) {
+void chatNameTo(Str &name, const char *from, size_t fromLen, size_t maxLen) {
+  for (size_t i = 0; i < fromLen && name.length() < maxLen; i++) {
     char c = from[i];
     if (isalnum((unsigned char)c) || c == ' ' || c == '.' || c == '_' || c == '-') name += c;
   }
@@ -55,7 +55,9 @@ void chatNameTo(Str &name, const char *from, size_t maxLen) {
 // The SD card path for a /maps/... request, without its query string. False when the request is not for
 // the maps folder, tries to climb out of it with "..", or is too long for `path`.
 inline bool webMapPath(const char *uri, char *path, size_t cap) {
-  snprintf(path, cap, "%s", uri);
+  size_t n = 0;
+  while (n + 1 < cap && uri[n]) { path[n] = uri[n]; n++; }   // as much of the request as fits
+  path[n] = 0;
   char *qm = strchr(path, '?');
   if (qm) *qm = 0;
   return !(strncmp(path, "/maps/", 6) != 0 || strstr(path, "..") || strlen(uri) >= cap);

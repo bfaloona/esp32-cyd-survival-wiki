@@ -51,7 +51,7 @@ inline LocalTime localFromEpoch(uint32_t epochUtc, int offsetHours) {
 
 #define TIME_TEXT_LEN 24   // room for every text the functions below write
 
-inline void fmtClock(char *b, size_t cap, int h, int mi, int s, bool withSec, bool clock24) {
+inline void fmtClockTo(char *b, size_t cap, int h, int mi, int s, bool withSec, bool clock24) {
   if (clock24) {
     if (withSec) snprintf(b, cap, "%02d:%02d:%02d", h, mi, s); else snprintf(b, cap, "%02d:%02d", h, mi);
   } else {
@@ -60,11 +60,11 @@ inline void fmtClock(char *b, size_t cap, int h, int mi, int s, bool withSec, bo
   }
 }
 
-inline void fmtTzLabel(char *b, size_t cap, int offsetHours, bool dst, bool automatic) {
+inline void fmtTzLabelTo(char *b, size_t cap, int offsetHours, bool dst, bool automatic) {
   snprintf(b, cap, "UTC%s%d%s%s", offsetHours < 0 ? "-" : "+", abs(offsetHours), dst ? " DST" : "", automatic ? " (auto)" : "");
 }
 
-inline void fmtHMS(char *b, size_t cap, uint32_t s) {
+inline void fmtHMSTo(char *b, size_t cap, uint32_t s) {
   snprintf(b, cap, "%u:%02u:%02u", (unsigned)(s / 3600), (unsigned)((s % 3600) / 60), (unsigned)(s % 60));
 }
 

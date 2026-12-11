@@ -11,7 +11,6 @@
 bool gNightUI = false;   // config.h expects the firmware to define this
 
 static const int TRI_OPTS = (int)(sizeof(TRIAGE[0].o) / sizeof(TRIAGE[0].o[0]));
-static const int TRI_STACK = 8;   // main.cpp keeps this many "Back" steps (triStack)
 
 static int nodeIndex(const char *id) {
   for (int k = 0; k < N_TRIAGE; k++) if (!strcmp(TRIAGE[k].id, id)) return k;
@@ -23,7 +22,7 @@ static bool isLeaf(const char *to) { return isGuide(to) || !strcmp(to, "x:lost")
 
 static void triageStartsAtRoot() {
   CHECK(N_TRIAGE > 0);
-  CHECK(!strcmp(TRIAGE[0].id, "root"));       // the Triage button opens TRIAGE[0]
+  CHECK_STR(TRIAGE[0].id, "root");       // the Triage button opens TRIAGE[0]
 }
 
 static void triageNodesAreComplete() {
