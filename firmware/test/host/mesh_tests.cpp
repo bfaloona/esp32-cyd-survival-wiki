@@ -169,6 +169,16 @@ static void relayCountsDownHops() {
   CHECK(!meshRelayCopy(h, out));             // hellos reach direct neighbours only
 }
 
+static void aRelayedPacketNeverGetsMoreHopsThanTheRule() {
+  // A sender with its own radio code can put any hop count in a packet, up to 255.
+  MeshPkt p, out;
+  meshMakeText(p, 5, "Jim", "hello");
+  p.ttl = 255;
+  int hops = 0;
+  while (meshRelayCopy(p, out)) { p = out; hops++; }
+  CHECK(hops == MESH_TTL - 1);
+}
+
 static void helloCarriesPosition() {
   MeshPkt h;
   meshMakeHello(h, 1, "Jim", true, 51.50741, -0.12779);
@@ -368,6 +378,7 @@ static const Test TESTS[] = {
   {"mesh peers: position goes stale after 90 s", peerPositionGoesStale},
   {"mesh peers: a 9th board replaces the oldest", ninthPeerReplacesTheOldest},
   {"mesh: distance and signal bars", distanceAndBars},
+  {"mesh: a relayed packet never gets more hops than the rule", aRelayedPacketNeverGetsMoreHopsThanTheRule},
 };
 
 int main() { return runTests(TESTS); }
