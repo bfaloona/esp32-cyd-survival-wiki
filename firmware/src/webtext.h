@@ -80,6 +80,12 @@ inline bool webMapPath(const char *uri, char *path, size_t cap) {
   return strlen(uri) < cap && webMapFileOk(path);
 }
 
+// Each secure connection holds about 40 KB, and three are allowed. A new one is kept only when this much
+// memory stays free for the rest of the firmware (the Wi-Fi stack, the plain web server, text building).
+// The value is a low guess, not measured on a board: too high would stop the secure pages.
+#define HTTPS_KEEP_FREE 24576
+inline bool webHttpsRoom(size_t freeBytes) { return freeBytes >= HTTPS_KEEP_FREE; }
+
 // A position posted by the phone's map page: inside the globe, and not the 0,0 a browser sends for "unknown".
 inline bool webPosOk(double lat, double lon) {
   return fabs(lat) <= 90.0 && fabs(lon) <= 180.0 && !(lat == 0.0 && lon == 0.0);

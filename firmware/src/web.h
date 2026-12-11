@@ -10,6 +10,7 @@ struct WifiConfig {
 
 void webStart(const WifiConfig &cfg);      // does nothing when the password is too short (see wifiPassKind)
 void webStop();
+void webShedSecure();                      // closes the secure connections to give their memory back to the board
 bool webRunning();
 int  webClientCount();
 String webIP();

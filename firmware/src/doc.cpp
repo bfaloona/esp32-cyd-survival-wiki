@@ -4,6 +4,7 @@
 #include <TJpg_Decoder.h>
 #include <SD.h>
 #include "l10n.h"
+#include "web.h"
 
 extern L10nTft tft;
 
@@ -47,6 +48,10 @@ bool Doc::load(const char *path, bool markdown) {
   if (f.size() > MAX_DOC_BYTES) { f.close(); return false; }   // Thai is longer in bytes: refuse rather than cut a page
 #endif
   buf = (char *)malloc(MAX_DOC_BYTES + 1);
+  if (!buf) {                                 // phones on the secure pages can hold most of the memory
+    webShedSecure();
+    buf = (char *)malloc(MAX_DOC_BYTES + 1);
+  }
   if (!buf) { f.close(); return false; }
   len = f.read((uint8_t *)buf, MAX_DOC_BYTES);
   f.close();

@@ -155,6 +155,13 @@ static void positionMustBeOnTheGlobe() {
   CHECK(!webPosOk(NAN, 10) && !webPosOk(10, NAN));
 }
 
+static void aSecureConnectionIsKeptOnlyWithMemoryToSpare() {
+  CHECK(webHttpsRoom(HTTPS_KEEP_FREE));
+  CHECK(!webHttpsRoom(HTTPS_KEEP_FREE - 1));
+  CHECK(!webHttpsRoom(0));
+  CHECK(HTTPS_KEEP_FREE <= 32768);            // a floor above this risks the secure pages on a board with little free memory
+}
+
 static const Test TESTS[] = {
   {"json: quotes and backslashes are escaped", jsonEscapesQuotesAndBackslashes},
   {"json: control characters are dropped", jsonDropsControlCharacters},
@@ -170,6 +177,7 @@ static const Test TESTS[] = {
   {"map path: '..' is rejected", mapPathRejectsClimbingOut},
   {"map path: a request too long for the buffer is rejected", mapPathRejectsWhatDoesNotFit},
   {"position: must be on the globe and not 0,0", positionMustBeOnTheGlobe},
+  {"web: a secure connection is kept only with memory to spare", aSecureConnectionIsKeptOnlyWithMemoryToSpare},
 };
 
 int main() { return runTests(TESTS); }
