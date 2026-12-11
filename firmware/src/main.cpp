@@ -25,6 +25,9 @@
 #include "utf8.h"
 #endif
 #include "qrcodegen.h"
+#include "geo.h"
+#include "textparse.h"
+#include "timecalc.h"
 
 L10nTft tft;
 static SPIClass sdSPI(VSPI);
@@ -111,10 +114,7 @@ static bool haveLast = false;
 static char gsToast[28] = "";
 static uint32_t gsToastMs = 0, sunCalcMs = 0;
 static bool mapFollow = false;                       // map keeps you centred
-static double tripDist = 0, tripLat = 0, tripLon = 0;   // trip stats, counted while the GPS has a fix
-static uint32_t tripMoveS = 0;
-static float tripMaxKmh = 0, tripClimb = 0, tripAltRef = 0, tripSpd = 0;
-static bool tripHave = false;
+static TripStats trip;                               // trip stats, counted while the GPS has a fix
 static uint8_t tbIdx = 0;                            // sunset alarm: index into TB_MIN (0 = off)
 static int32_t alarmDay = -1;
 static uint32_t alarmSnoozeEp = 0, alarmSunset = 0;
@@ -124,20 +124,15 @@ static String alarmLabel();
 
 // ---------------------------------------------------------------- helpers
 static uint16_t hexColor(const String &h) {
-  if (h.length() < 7 || h[0] != '#') return C_ACCENT;
-  long v = strtol(h.c_str() + 1, nullptr, 16);
-  return NC(tft.color565((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF));
+  uint8_t r, g, b;
+  if (!hexRgb(h.c_str(), r, g, b)) return C_ACCENT;
+  return NC(tft.color565(r, g, b));
 }
 
 static int splitTabs(const String &line, String *out, int maxParts) {
-  int n = 0, start = 0;
-  while (n < maxParts) {
-    int t = line.indexOf('\t', start);
-    if (t < 0) { out[n++] = line.substring(start); break; }
-    out[n++] = line.substring(start, t);
-    start = t + 1;
-  }
-  for (int i = 0; i < n; i++) out[i].trim();
+  int n = 0, pos = 0;
+  TextSpan f;
+  while (n < maxParts && tabNext(line.c_str(), pos, f)) out[n++] = line.substring(f.start, f.start + f.len);
   return n;
 }
 
@@ -191,15 +186,14 @@ static void loadConfig() {
   if (!f) return;
   while (f.available()) {
     String l = readLine(f);
-    l.trim();
-    if (!l.length() || l[0] == '#') continue;
-    int eq = l.indexOf('=');
-    if (eq < 0) continue;
-    String k = l.substring(0, eq), v = l.substring(eq + 1);
-    k.trim(); v.trim();
-    if (k == "ssid" && v.length()) wcfg.ssid = v.substring(0, 31);
-    else if (k == "password") wcfg.password = v.substring(0, 63);
-    else if (k == "channel") { int c = v.toInt(); if (c >= 1 && c <= 11) wcfg.channel = c; }
+    TextSpan v;
+    int channel = 0;
+    switch (cfgParseLine(l.c_str(), v, channel)) {
+      case CFG_SSID: wcfg.ssid = l.substring(v.start, v.start + v.len); break;
+      case CFG_PASSWORD: wcfg.password = l.substring(v.start, v.start + v.len); break;
+      case CFG_CHANNEL: wcfg.channel = channel; break;
+      case CFG_NONE: break;
+    }
   }
   f.close();
 }
@@ -933,24 +927,6 @@ static void drawNear() {
 }
 
 // ---------------------------------------------------------------- radar (nearby boards that share a GPS position)
-static double geoDistM(double la1, double lo1, double la2, double lo2) {
-  const double R = 6371000.0, d2r = 0.017453292519943295;
-  double dla = (la2 - la1) * d2r, dlo = (lo2 - lo1) * d2r;
-  double a = sin(dla / 2) * sin(dla / 2) + cos(la1 * d2r) * cos(la2 * d2r) * sin(dlo / 2) * sin(dlo / 2);
-  return 2 * R * atan2(sqrt(a), sqrt(1 - a));
-}
-static double geoBearing(double la1, double lo1, double la2, double lo2) {   // degrees clockwise from north
-  const double d2r = 0.017453292519943295;
-  double dlo = (lo2 - lo1) * d2r;
-  double y = sin(dlo) * cos(la2 * d2r);
-  double x = cos(la1 * d2r) * sin(la2 * d2r) - sin(la1 * d2r) * cos(la2 * d2r) * cos(dlo);
-  double b = atan2(y, x) / d2r;
-  return b < 0 ? b + 360 : b;
-}
-static String compass8(double b) {
-  static const char *N[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
-  return N[(int)((b + 22.5) / 45) % 8];
-}
 static String metersText(double m) { return m < 1000 ? String((int)m) + " m" : String(m / 1000.0, m < 10000 ? 1 : 0) + " km"; }
 
 static void drawRadar() {
@@ -1003,7 +979,7 @@ static void drawRadar() {
       for (int i = 0; i < n; i++) if (pl[i].hasPos && dist[i] >= 0 && (best < 0 || dist[i] < dist[best])) best = i;
       if (best < 0) break;
       tft.setTextColor(C_TEXT);
-      tft.drawString(fitText(pl[best].name, SCR_W / 2 - 10) + "  " + metersText(dist[best]) + " " + compass8(brg[best]), 8, ly);
+      tft.drawString(fitText(pl[best].name, SCR_W / 2 - 10) + "  " + metersText(dist[best]) + " " + cardinal(brg[best]), 8, ly);
       dist[best] = -1; ly += (SCR_W < 300 ? 16 : 18); shown++;
     }
     if (!shown) { tft.setTextColor(C_MUTED); tft.drawString(n ? "Nobody here shares a position." : "No boards heard yet.", 8, ly); }
@@ -1076,20 +1052,6 @@ static void drawKeys() {
 // ---------------------------------------------------------------- offline map viewer
 // Tiles live on the SD card as /maps/{zoom}/{x}/{y}.jpg (256x256, standard "slippy map" layout),
 // made by scripts/get-map-tiles.ps1. /maps/center.txt holds: lat lon startZoom minZoom maxZoom.
-static double mapWorld(int z) { return 256.0 * (double)(1UL << z); }
-
-static void mapLatLonToPx(double lat, double lon, int z, int32_t &px, int32_t &py) {
-  double n = mapWorld(z), r = lat * M_PI / 180.0;
-  px = (int32_t)((lon + 180.0) / 360.0 * n);
-  py = (int32_t)((1.0 - log(tan(r) + 1.0 / cos(r)) / M_PI) / 2.0 * n);
-}
-
-static void mapPxToLatLon(int32_t px, int32_t py, int z, double &lat, double &lon) {
-  double n = mapWorld(z);
-  lon = px / n * 360.0 - 180.0;
-  lat = atan(sinh(M_PI * (1.0 - 2.0 * py / n))) * 180.0 / M_PI;
-}
-
 static bool mapLoadCenter() {
   mapReady = false;
   if (!sdUp) return false;
@@ -1097,13 +1059,10 @@ static bool mapLoadCenter() {
   if (!f) return false;
   String l = readLine(f);
   f.close();
-  double lat, lon;
-  int z, zmin, zmax;
-  if (sscanf(l.c_str(), "%lf %lf %d %d %d", &lat, &lon, &z, &zmin, &zmax) != 5) return false;
-  mapMinZ = constrain(zmin, 0, 18);
-  mapMaxZ = constrain(zmax, mapMinZ, 18);
-  mapZ = constrain(z, mapMinZ, mapMaxZ);
-  mapLatLonToPx(lat, lon, mapZ, mapCx, mapCy);
+  MapCenter c;
+  if (!mapParseCenter(l.c_str(), c)) return false;
+  mapMinZ = c.minZ; mapMaxZ = c.maxZ; mapZ = c.z;
+  mapLatLonToPx(c.lat, c.lon, mapZ, mapCx, mapCy);
   mapReady = true;
   return true;
 }
@@ -1411,8 +1370,7 @@ static String wpInfo(const Waypoint &w) {
     snprintf(b, sizeof(b), "%s  %.4f, %.4f", w.name, w.lat, w.lon);
   } else {
     double d = geoDistM(g.lat, g.lon, w.lat, w.lon), br = geoBearing(g.lat, g.lon, w.lat, w.lon);
-    static const char *DIR[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
-    const char *dir = DIR[((int)((br + 22.5) / 45.0)) & 7];
+    const char *dir = cardinal(br);
     if (d < 1000) snprintf(b, sizeof(b), "%s  %d m %s", w.name, (int)d, dir);
     else snprintf(b, sizeof(b), "%s  %.1f km %s", w.name, d / 1000.0, dir);
   }
@@ -1489,22 +1447,14 @@ static void geoNote() {                              // remember the last good p
 static void gsSay(const char *s) { snprintf(gsToast, sizeof(gsToast), "%s", s); gsToastMs = millis(); }
 
 static String fmtDist(double m) {
-  char b[24];
-  if (m < 1000) snprintf(b, sizeof(b), "%d m", (int)(m + 0.5));
-  else if (m < 100000) snprintf(b, sizeof(b), "%.1f km", m / 1000.0);
-  else snprintf(b, sizeof(b), "%d km", (int)(m / 1000.0 + 0.5));
+  char b[GEO_TEXT_LEN];
+  fmtDist(b, sizeof(b), m);
   return String(b);
 }
 static String fmtDistImp(double m) {
-  char b[24];
-  double ft = m * 3.28084;
-  if (ft < 1000) snprintf(b, sizeof(b), "%d ft", (int)(ft + 0.5));
-  else snprintf(b, sizeof(b), "%.1f mi", m / 1609.344);
+  char b[GEO_TEXT_LEN];
+  fmtDistImp(b, sizeof(b), m);
   return String(b);
-}
-static const char *cardinal(double deg) {
-  static const char *D[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
-  return D[((int)((deg + 22.5) / 45.0)) & 7];
 }
 
 static void bigFont() { if (SCR_W < 300) tft.setTextFont(4); else tft.setFreeFont(&FreeSansBold18pt7b); }
@@ -1519,82 +1469,22 @@ static void lineText(const String &s, int x, int y, uint8_t datum, uint16_t fg) 
 
 // ---- time: GPS gives UTC, the zone is set on the Clock screen ----
 static int tzOffsetHours() {
-  int base = tzAuto ? (haveLast ? (int)lround(lastLon / 15.0) : 0) : tzHours;
+  int base = tzAuto ? (haveLast ? tzHoursFromLon(lastLon) : 0) : tzHours;
   return base + (tzDst ? 1 : 0);
 }
-static void civilFromDays(int32_t z, int &y, int &m, int &d) {
-  z += 719468;
-  int32_t era = (z >= 0 ? z : z - 146096) / 146097;
-  unsigned doe = (unsigned)(z - era * 146097);
-  unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-  y = (int)yoe + era * 400;
-  unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-  unsigned mp = (5 * doy + 2) / 153;
-  d = (int)(doy - (153 * mp + 2) / 5 + 1);
-  m = (int)(mp < 10 ? mp + 3 : mp - 9);
-  y += (m <= 2);
-}
-struct LocalTime { int y, mo, d, h, mi, s, wday; };
-static LocalTime localFromEpoch(uint32_t epochUtc) {
-  int64_t t = (int64_t)epochUtc + (int64_t)tzOffsetHours() * 3600;
-  int32_t days = (int32_t)(t / 86400);
-  int32_t rem = (int32_t)(t - (int64_t)days * 86400);
-  if (rem < 0) { rem += 86400; days--; }
-  LocalTime L;
-  civilFromDays(days, L.y, L.mo, L.d);
-  L.h = rem / 3600; L.mi = (rem % 3600) / 60; L.s = rem % 60;
-  L.wday = (int)((days + 4) % 7); if (L.wday < 0) L.wday += 7;
-  return L;
-}
 static String fmtClock(int h, int mi, int s, bool withSec) {
-  char b[24];
-  if (clock24) {
-    if (withSec) snprintf(b, sizeof(b), "%02d:%02d:%02d", h, mi, s); else snprintf(b, sizeof(b), "%02d:%02d", h, mi);
-  } else {
-    int hh = h % 12 == 0 ? 12 : h % 12; const char *ap = h < 12 ? "AM" : "PM";
-    if (withSec) snprintf(b, sizeof(b), "%d:%02d:%02d %s", hh, mi, s, ap); else snprintf(b, sizeof(b), "%d:%02d %s", hh, mi, ap);
-  }
+  char b[TIME_TEXT_LEN];
+  fmtClock(b, sizeof(b), h, mi, s, withSec, clock24);
   return String(b);
 }
 static String fmtLocalEpoch(uint32_t epochUtc, bool withSec) {
-  LocalTime L = localFromEpoch(epochUtc);
+  LocalTime L = localFromEpoch(epochUtc, tzOffsetHours());
   return fmtClock(L.h, L.mi, L.s, withSec);
 }
 static String tzLabel() {
-  int o = tzOffsetHours();
-  char b[24];
-  snprintf(b, sizeof(b), "UTC%s%d%s%s", o < 0 ? "-" : "+", abs(o), tzDst ? " DST" : "", tzAuto ? " (auto)" : "");
+  char b[TIME_TEXT_LEN];
+  fmtTzLabel(b, sizeof(b), tzOffsetHours(), tzDst, tzAuto);
   return String(b);
-}
-
-// ---- where the sun is: the same maths as the phone Tools page ----
-static void sunPos(double unixSec, double lat, double lon, double &az, double &alt) {
-  const double R = M_PI / 180.0;
-  double d = unixSec / 86400.0 + 2440587.5 - 2451545.0;
-  double g = fmod(357.529 + 0.98560028 * d, 360.0), q = fmod(280.459 + 0.98564736 * d, 360.0);
-  double L = fmod(q + 1.915 * sin(g * R) + 0.020 * sin(2 * g * R), 360.0), e = 23.439 - 0.00000036 * d;
-  double ra = atan2(cos(e * R) * sin(L * R), cos(L * R)) / R, dec = asin(sin(e * R) * sin(L * R));
-  double gm = fmod(18.697374558 + 24.06570982441908 * d, 24.0);
-  double lst = fmod(fmod(gm * 15.0 + lon, 360.0) + 360.0, 360.0), H = (lst - ra) * R, la = lat * R;
-  alt = asin(sin(la) * sin(dec) + cos(la) * cos(dec) * cos(H)) / R;
-  az = fmod(atan2(sin(H), cos(H) * sin(la) - tan(dec) * cos(la)) / R + 180.0 + 360.0, 360.0);
-}
-// sunrise and sunset (UTC epoch, 0 = none) for the local day that contains `nowUtc`
-static void sunTimes(uint32_t nowUtc, double lat, double lon, uint32_t &rise, uint32_t &set, bool &up) {
-  rise = set = 0;
-  int64_t off = (int64_t)tzOffsetHours() * 3600;
-  int64_t day0 = ((int64_t)nowUtc + off) / 86400 * 86400 - off;      // local midnight, as UTC
-  double az, alt, prev;
-  sunPos((double)day0, lat, lon, az, prev);
-  for (int m = 5; m <= 1440; m += 5) {
-    double t = (double)day0 + m * 60.0;
-    sunPos(t, lat, lon, az, alt);
-    if (prev < -0.833 && alt >= -0.833 && !rise) rise = (uint32_t)(t - 150);   // good to a few minutes
-    if (prev >= -0.833 && alt < -0.833 && !set) set = (uint32_t)(t - 150);
-    prev = alt;
-  }
-  sunPos((double)nowUtc, lat, lon, az, alt);
-  up = alt > -0.833;
 }
 
 // ---- the readout shared by the GPS hub and the lost screen ----
@@ -1768,7 +1658,7 @@ static void updateClock() {
     lineText("Needs the GPS to see the sky once.", cx, y + 20 + s2, TC_DATUM, C_MUTED);
     return;
   }
-  LocalTime L = localFromEpoch(ep);
+  LocalTime L = localFromEpoch(ep, tzOffsetHours());
   static const char *DAY[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
   static const char *MON[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
   bigFont();
@@ -1783,7 +1673,7 @@ static void updateClock() {
   int ys = y + s1 + 3 * s2 + 10;
   if (!haveLast) { lineText("Sun times need a position fix.", cx, ys, TC_DATUM, C_MUTED); return; }
   static uint32_t rise = 0, set = 0; static bool up = false;
-  if (!sunCalcMs || millis() - sunCalcMs > 30000) { sunCalcMs = millis(); sunTimes(ep, lastLat, lastLon, rise, set, up); }
+  if (!sunCalcMs || millis() - sunCalcMs > 30000) { sunCalcMs = millis(); sunTimes(ep, lastLat, lastLon, tzOffsetHours(), rise, set, up); }
   lineText(String("Sunrise  ") + (rise ? fmtLocalEpoch(rise, false) : String("none today")), cx, ys, TC_DATUM, C_TEXT);
   lineText(String("Sunset   ") + (set ? fmtLocalEpoch(set, false) : String("none today")), cx, ys + s2, TC_DATUM, C_TEXT);
   String l;
@@ -1808,38 +1698,21 @@ static void geoRefresh() {                           // called about once a seco
 }
 
 // ---------------------------------------------------------------- speed, altitude and trip stats
-static void tripReset() {
-  tripDist = 0; tripMoveS = 0; tripMaxKmh = 0; tripClimb = 0; tripHave = false;
-}
-
 // Called from loop(): a sample every 2 seconds while the GPS has a fix.
 static void tripLoop(uint32_t now) {
   static uint32_t next = 0;
   if ((int32_t)(now - next) < 0) return;
-  next = now + 2000;
+  next = now + TRIP_SAMPLE_S * 1000;
   GpsFix g = gpsGet();
-  if (!g.valid) { tripHave = false; tripSpd = 0; return; }
-  if (!tripHave) { tripLat = g.lat; tripLon = g.lon; tripAltRef = g.altM; tripHave = true; tripSpd = g.speedKmh; return; }
-  double d = geoDistM(tripLat, tripLon, g.lat, g.lon);
-  float spd = g.speedKmh;
-  if (g.phone) spd = (float)(d / 2.0 * 3.6);        // a phone fix has no speed of its own: work it out from the move
-  tripSpd = spd;
-  if (spd >= 1.5f) tripMoveS += 2;
-  if (spd > tripMaxKmh && spd < 250.0f) tripMaxKmh = spd;
-  if (d >= 5.0) {                                    // ignore GPS jitter smaller than 5 m
-    tripDist += d; tripLat = g.lat; tripLon = g.lon;
-  }
-  if (!g.phone) {                                    // climb: only count rises of more than 3 m (altitude is noisy)
-    if (g.altM > tripAltRef + 3.0f) { tripClimb += g.altM - tripAltRef; tripAltRef = g.altM; }
-    else if (g.altM < tripAltRef - 3.0f) tripAltRef = g.altM;
-  }
+  trip.sample(g.valid, g.lat, g.lon, g.altM, g.speedKmh, g.phone);
 }
 
 static String fmtHMS(uint32_t s) {
-  char b[16];
-  snprintf(b, sizeof(b), "%u:%02u:%02u", (unsigned)(s / 3600), (unsigned)((s % 3600) / 60), (unsigned)(s % 60));
+  char b[TIME_TEXT_LEN];
+  fmtHMS(b, sizeof(b), s);
   return String(b);
 }
+
 static void drawTrip() {
   btns.clear();
   tft.fillScreen(C_BG);
@@ -1858,10 +1731,10 @@ static void updateTrip() {
     return;
   }
   bigFont();
-  snprintf(b, sizeof(b), "%.1f km/h", tripSpd);
+  snprintf(b, sizeof(b), "%.1f km/h", trip.spd);
   lineText(b, cx, y, TC_DATUM, C_TEXT);
   midFont();
-  snprintf(b, sizeof(b), "%.1f mph", tripSpd * 0.621371);
+  snprintf(b, sizeof(b), "%.1f mph", trip.spd * 0.621371);
   lineText(b, cx, y + s1, TC_DATUM, C_MUTED);
   if (g.phone) snprintf(b, sizeof(b), "Altitude: not shared by the phone");
   else snprintf(b, sizeof(b), "Altitude  %d m  (%d ft)", (int)lround(g.altM), (int)lround(g.altM * 3.28084));
@@ -1871,11 +1744,11 @@ static void updateTrip() {
   lineText(b, cx, y + s1 + 2 * s2, TC_DATUM, C_TEXT);
   int ty = y + s1 + 3 * s2 + (SCR_W < 300 ? 10 : 16);
   tft.drawFastHLine(10, ty - 6, SCR_W - 20, C_LINE);
-  lineText(String("Trip  ") + fmtDist(tripDist) + "  (" + fmtDistImp(tripDist) + ")", cx, ty, TC_DATUM, C_ACCENT);
-  lineText(String("Moving  ") + fmtHMS(tripMoveS), cx, ty + s2, TC_DATUM, C_TEXT);
-  snprintf(b, sizeof(b), "Top speed  %.1f km/h", tripMaxKmh);
+  lineText(String("Trip  ") + fmtDist(trip.dist) + "  (" + fmtDistImp(trip.dist) + ")", cx, ty, TC_DATUM, C_ACCENT);
+  lineText(String("Moving  ") + fmtHMS(trip.moveS), cx, ty + s2, TC_DATUM, C_TEXT);
+  snprintf(b, sizeof(b), "Top speed  %.1f km/h", trip.maxKmh);
   lineText(b, cx, ty + 2 * s2, TC_DATUM, C_TEXT);
-  snprintf(b, sizeof(b), "Climb  %d m  (%d ft)", (int)lround(tripClimb), (int)lround(tripClimb * 3.28084));
+  snprintf(b, sizeof(b), "Climb  %d m  (%d ft)", (int)lround(trip.climb), (int)lround(trip.climb * 3.28084));
   lineText(b, cx, ty + 3 * s2, TC_DATUM, C_TEXT);
 }
 
@@ -1917,13 +1790,10 @@ static void alarmCheck(uint32_t now) {
   uint32_t ep;
   if (!gpsUtcNow(&ep) || !haveLast) return;
   uint32_t rise, set; bool up;
-  sunTimes(ep, lastLat, lastLon, rise, set, up);
+  sunTimes(ep, lastLat, lastLon, tzOffsetHours(), rise, set, up);
   if (!set) return;
-  int32_t day = (int32_t)(((int64_t)ep + (int64_t)tzOffsetHours() * 3600) / 86400);
-  uint32_t lead = TB_MIN[tbIdx] * 60UL;
-  bool inWindow = ep + lead >= set && ep < set + 1800;
-  bool fresh = alarmDay != day || (alarmSnoozeEp && ep >= alarmSnoozeEp);
-  if (!inWindow || !fresh) return;
+  int32_t day = alarmLocalDay(ep, tzOffsetHours());
+  if (!alarmDue(ep, set, TB_MIN[tbIdx] * 60UL, alarmDay, day, alarmSnoozeEp)) return;
   alarmDay = day; alarmSnoozeEp = 0; alarmSunset = set;
   alarmPrev = screen;
   if (sleeping) { sleeping = false; setBacklight(nightNow ? min<int>(brightness, 25) : brightness); }
@@ -2042,8 +1912,7 @@ static bool loadTouchCal() {
   if (prefs.getBytes("cal28b", cal, sizeof(cal)) != sizeof(cal) || cal[7] != 1) return false;
   touch28.swapXY = cal[0]; touch28.flipX = cal[1]; touch28.flipY = cal[2];
   touch28.xMin = cal[3]; touch28.xMax = cal[4]; touch28.yMin = cal[5]; touch28.yMax = cal[6];
-  if (touch28.xMax <= touch28.xMin || touch28.yMax <= touch28.yMin ||
-      touch28.xMax - touch28.xMin < 1500 || touch28.yMax - touch28.yMin < 1500) {
+  if (!touch28.rangeOk()) {
     touch28 = Touch28();
     touch28.begin(SCR_W, SCR_H);
     return false;                                      // bad saved range: calibrate again
@@ -2412,7 +2281,7 @@ static void onButton(uint16_t id) {
     case B_TRIAGE: triCur = &TRIAGE[0]; triDepth = 0; screen = SC_TRIAGE; redraw(); break;
     case B_WHERE: screen = SC_WHERE; redraw(); break;
     case B_TRIP: screen = SC_TRIP; redraw(); break;
-    case B_TRIP_RESET: tripReset(); updateTrip(); break;
+    case B_TRIP_RESET: trip.reset(); updateTrip(); break;
     case B_ALARM_CYCLE: tbIdx = (tbIdx + 1) % 5; prefs.putUChar("tb", tbIdx); alarmDay = -1; drawClock(); updateClock(); break;
     case B_ALARM_OK: alarmEnd(false); break;
     case B_ALARM_SNOOZE: alarmEnd(true); break;
