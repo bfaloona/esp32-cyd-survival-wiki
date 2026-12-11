@@ -55,3 +55,11 @@ A compiler with no sanitizer libraries (MinGW on Windows) can build with `SAN= b
 1. Put the logic in a header in `firmware/src/` that includes no Arduino header. Pass in what the board would supply (the time from `millis()`, a text width, a random number) as a parameter.
 2. Add a `static void` test function to the matching `*_tests.cpp` file, or start a new file from a short one such as `touch_tests.cpp`. `run.sh` picks up every file named `*_tests.cpp`.
 3. Add the function to the `TESTS` list at the end of the file.
+
+## Phone page check
+
+`mappage_share_check.js` runs the GPS sharing code of the phone map page (`firmware/src/mappage.h`) with stand-ins for the browser. `run.sh` does not run it, because it needs Node.js.
+
+```
+node firmware/test/host/mappage_share_check.js firmware/src/mappage.h
+```

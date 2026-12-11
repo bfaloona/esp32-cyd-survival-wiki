@@ -115,7 +115,14 @@ function toggleShare(){
     me={lat:p.coords.latitude,lon:p.coords.longitude};sendPos(p,false);
     var b2=document.getElementById('share');b2.className='on';b2.innerHTML='&#128225; Sharing';
     say('');draw()},
-    function(e){say('The phone would not share its location ('+(e&&e.message?e.message:'blocked')+').');if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}},
+    function(e){
+      // No fix now: forget the last position, so the timer below does not post an old one as current. The
+      // watch stays on (unless the phone refused), and sharing goes on when the phone has a fix again.
+      lastPos=null;var b3=document.getElementById('share');
+      if(e&&e.code===1){navigator.geolocation.clearWatch(watchId);watchId=null;clearInterval(keep);b3.className='';b3.innerHTML='&#128225; Share GPS';
+        say('The phone would not share its location ('+(e.message||'blocked')+').');return}
+      b3.className='';b3.innerHTML='&#128225; No GPS fix';
+      say('The phone has no location now. The board gets no position until the phone has one again.')},
     {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
   keep=setInterval(function(){if(lastPos)sendPos(lastPos,true)},15000);   // the board forgets a position after 45 s
   if(navigator.wakeLock){navigator.wakeLock.request('screen').then(function(w){wake=w}).catch(function(){})}

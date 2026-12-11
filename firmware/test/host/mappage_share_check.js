@@ -1,0 +1,36 @@
+// Check of the GPS sharing code in the phone map page (firmware/src/mappage.h): after a location error on
+// the phone, no old position is posted to the board. Not part of run.sh, because it needs Node.js.
+// Run: node firmware/test/host/mappage_share_check.js firmware/src/mappage.h
+const fs = require('fs');
+const src = fs.readFileSync(process.argv[2], 'utf8');
+const a = src.indexOf('var watchId=null'), b = src.indexOf("document.getElementById('share').onclick");
+if (a < 0 || b < 0) { console.log('INCONCLUSIVE: block not found'); process.exit(2); }
+const posts = []; let timers = [], ok = null, err = null, cleared = 0;
+const btn = { className: '', innerHTML: '' };
+const env = {
+  document: { getElementById: () => btn }, location: { protocol: 'https:', hostname: 'x', search: '' },
+  navigator: { geolocation: { watchPosition: (s, e) => { ok = s; err = e; return 7; }, clearWatch: () => { cleared++; } } },
+  fetch: (u, o) => { posts.push(o.body); return Promise.resolve({ json: () => ({ ok: true }) }); },
+  setInterval: (f) => { timers.push(f); return timers.length; }, clearInterval: (id) => { timers[id - 1] = null; },
+  setTimeout: () => 0, say: () => {}, draw: () => {}, me: null, Date, Math,
+};
+new Function(...Object.keys(env), src.slice(a, b) + '\nreturn toggleShare;')(...Object.values(env))();
+const tick = () => timers.forEach(f => f && f());
+ok({ coords: { latitude: 47.5, longitude: -122.3, accuracy: 8 } });
+tick();
+const before = posts.length;
+err({ code: 3, message: 'Timeout expired' });           // the phone lost its GPS
+tick(); tick(); tick();
+const label = btn.innerHTML;
+const afterErr = posts.length - before;
+ok({ coords: { latitude: 47.6, longitude: -122.3, accuracy: 8 } });   // the fix is back
+tick();
+const resumed = posts.length - before - afterErr;
+let fail = 0;
+const check = (name, cond) => { console.log((cond ? 'PASS ' : 'FAIL ') + name); if (!cond) fail = 1; };
+check('a fix is posted, and posted again by the timer (control)', before >= 2);
+check('no old position is posted after a location error (posted ' + afterErr + ')', afterErr === 0);
+check('sharing resumes when the fix is back', resumed >= 1 && posts[posts.length - 1].indexOf('47.6') >= 0);
+check('the button does not say Sharing after the error (' + label + ')', label.indexOf('Sharing') < 0);
+check('the button says Sharing again after the new fix', btn.innerHTML.indexOf('Sharing') >= 0);
+process.exit(fail);
