@@ -46,7 +46,7 @@ static int nArticles = 0;
 static std::vector<Entry> list;   // current category's articles, or the library books
 
 // ---------------------------------------------------------------- state
-enum Screen { SC_HOME, SC_CATEGORY, SC_ARTICLE, SC_LIBRARY, SC_BOOK, SC_WIFI, SC_SETTINGS, SC_NOSD, SC_LIGHT, SC_MESH, SC_QUICK, SC_KEYS, SC_NEAR, SC_MAP, SC_RADAR, SC_TRIAGE, SC_WPS, SC_WHERE, SC_LOST, SC_GOTO, SC_CLOCK, SC_TRIP, SC_ALARM };
+enum Screen { SC_HOME, SC_CATEGORY, SC_ARTICLE, SC_LIBRARY, SC_BOOK, SC_WIFI, SC_SETTINGS, SC_NOSD, SC_LIGHT, SC_MESH, SC_QUICK, SC_KEYS, SC_NEAR, SC_MAP, SC_RADAR, SC_TRIAGE, SC_WPS, SC_WHERE, SC_LOST, SC_GOTO, SC_CLOCK, SC_TRIP, SC_ALARM, SC_PHONEASK };
 static Screen screen = SC_HOME;
 static int curCat = 0, listPage = 0, scrollY = 0, homePage = 0;
 static int bookIdx = 0, bookPart = 1, bookParts = 1;
@@ -87,7 +87,7 @@ enum BtnId : uint16_t {
   B_WIFI_TOGGLE, B_BRIGHT_DN, B_BRIGHT_UP, B_TIMEOUT, B_INVERT, B_CALIB, B_RETRY,
   B_LIGHT, B_NIGHT, B_BACKUP_SAVE, B_BACKUP_LOAD,
   B_MESH, B_MESH_TOGGLE, B_MESH_QUICK, B_MESH_TYPE, B_MESH_NAME, B_MESH_NEAR, B_RADAR, B_GPS_SHARE, B_KB_DEL, B_KB_SHIFT, B_KB_SEND, B_MAP, B_MAP_IN, B_MAP_OUT, B_TRIAGE, B_MAP_ME, B_MAP_MARK, B_MAP_PTS, B_WP_DEL, B_WP_CLEAR, B_TRK_CLEAR,
-  B_WHERE, B_LOST, B_GOTO, B_CLOCK, B_GOTO_START, B_SEND_SPOT, B_SET_START, B_GOTO_PREV, B_GOTO_NEXT, B_LOST_GUIDE, B_WP_GO, B_TZ_DN, B_TZ_UP, B_TZ_DST, B_TZ_AUTO, B_TZ_24H, B_TRIP, B_ALARM_CYCLE, B_ALARM_OK, B_ALARM_SNOOZE, B_TRIP_RESET,
+  B_WHERE, B_LOST, B_GOTO, B_CLOCK, B_GOTO_START, B_SEND_SPOT, B_SET_START, B_GOTO_PREV, B_GOTO_NEXT, B_LOST_GUIDE, B_WP_GO, B_TZ_DN, B_TZ_UP, B_TZ_DST, B_TZ_AUTO, B_TZ_24H, B_TRIP, B_ALARM_CYCLE, B_ALARM_OK, B_ALARM_SNOOZE, B_TRIP_RESET, B_PHONE_OK, B_PHONE_NO,
   B_QUICK_BASE = 80,           // 80..89: quick messages
   B_TRI_BASE = 90,             // 90..94: triage answers
   B_TILE = 100, B_ROW = 200,
@@ -98,7 +98,7 @@ struct Btn { int16_t x, y, w, h; uint16_t id; String label; uint8_t icon; bool e
 static std::vector<Btn> btns;
 
 static const int ROWS_PER_PAGE = CONTENT_H / ROW_H;
-static_assert(B_TRIP_RESET < B_QUICK_BASE, "button ids overlap the quick-message range");
+static_assert(B_PHONE_NO < B_QUICK_BASE, "button ids overlap the quick-message range");
 
 static bool articleFromTriage = false;               // the open guide came from the triage assistant
 static const TriNode *triCur = &TRIAGE[0];
@@ -1802,6 +1802,54 @@ static void alarmEnd(bool snooze) {
   redraw();
 }
 
+// ---------------------------------------------------------------- phone GPS: ask before a phone sets our position
+// Any phone on the hotspot can post a position, so the board's user has to allow the phone first (phonegate.h).
+static Screen phoneAskPrev = SC_HOME;
+static uint32_t phoneAskAddr = 0;
+static void drawPhoneAsk() {
+  btns.clear();
+  tft.fillScreen(C_BG);
+  drawHeader("Phone GPS", false);
+  int cx = SCR_W / 2, y = CONTENT_Y + (SCR_W < 300 ? 24 : 40), step = SCR_W < 300 ? 20 : 26;
+  tft.setTextDatum(MC_DATUM);
+  midFont();
+  tft.setTextColor(C_ACCENT);
+  tft.drawString("A phone wants to share", cx, y);
+  tft.drawString("its GPS position.", cx, y + step);
+  tft.setTextFont(2);
+  tft.setTextColor(C_MUTED);
+  tft.drawString("The board will use it as", cx, y + 3 * step);
+  tft.drawString("its own position.", cx, y + 4 * step);
+  tft.setTextColor(C_TEXT);
+  tft.drawString("Phone " + IPAddress(phoneAskAddr).toString(), cx, y + 6 * step);
+  int bh = SCR_W < 300 ? 40 : 56;
+  addBtn(8, SCR_H - 2 * bh - 20, SCR_W - 16, bh, B_PHONE_OK, "Allow this phone");
+  addBtn(8, SCR_H - bh - 8, SCR_W - 16, bh, B_PHONE_NO, "Refuse");
+}
+static void phoneAskEnd() {
+  screen = phoneAskPrev == SC_PHONEASK ? SC_HOME : phoneAskPrev;
+  redraw();
+}
+// Called from loop(): show the question when a new phone posts a position, and take it away when it lapses.
+static void phoneAskCheck(uint32_t now) {
+  static uint32_t nextMs = 0;
+  if ((int32_t)(now - nextMs) < 0) return;
+  nextMs = now + 500;
+  uint32_t addr = gpsPhoneAsking();
+  if (screen == SC_PHONEASK) {
+    if (!addr) phoneAskEnd();                          // nobody answered in time
+    else lastTouchMs = now;                            // keep the screen awake while the question shows
+    return;
+  }
+  if (!addr || screen == SC_ALARM || screen == SC_LIGHT) return;   // those two keep the screen; the phone asks again
+  phoneAskAddr = addr;
+  phoneAskPrev = screen;
+  if (sleeping) { sleeping = false; setBacklight(nightNow ? min<int>(brightness, 25) : brightness); }
+  lastTouchMs = now;
+  screen = SC_PHONEASK;
+  drawPhoneAsk();
+}
+
 static void redraw() {
   switch (screen) {
     case SC_MAP: drawMap(); break;
@@ -1813,6 +1861,7 @@ static void redraw() {
     case SC_CLOCK: drawClock(); updateClock(); break;
     case SC_TRIP: drawTrip(); updateTrip(); break;
     case SC_ALARM: drawAlarm(); break;
+    case SC_PHONEASK: drawPhoneAsk(); break;
     case SC_NEAR: drawNear(); break;
     case SC_RADAR: drawRadar(); break;
     case SC_MESH: meshMarkRead(); drawMesh(); break;
@@ -2279,6 +2328,8 @@ static void onButton(uint16_t id) {
     case B_ALARM_CYCLE: tbIdx = (tbIdx + 1) % 5; prefs.putUChar("tb", tbIdx); alarmDay = -1; drawClock(); updateClock(); break;
     case B_ALARM_OK: alarmEnd(false); break;
     case B_ALARM_SNOOZE: alarmEnd(true); break;
+    case B_PHONE_OK: gpsPhoneAnswer(true); phoneAskEnd(); break;
+    case B_PHONE_NO: gpsPhoneAnswer(false); phoneAskEnd(); break;
     case B_LOST: lostFromTriage = false; screen = SC_LOST; redraw(); break;
     case B_GOTO: gotoFrom = SC_WHERE; screen = SC_GOTO; redraw(); break;
     case B_CLOCK: screen = SC_CLOCK; redraw(); break;
@@ -2593,6 +2644,7 @@ void loop() {
   }
   tripLoop(now);
   alarmCheck(now);
+  phoneAskCheck(now);
   if (screen == SC_MAP && mapFollow && mapReady && !sleeping) {      // keep the map centred on you
     static uint32_t followMs = 0;
     if (now - followMs > 2000) {

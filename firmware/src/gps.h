@@ -3,6 +3,7 @@
 #pragma once
 #include <Arduino.h>
 #include "nmea.h"   // GpsFix and the sentence parser
+#include "phonegate.h"   // PhonePost
 
 
 void gpsBegin();                     // call once from setup()
@@ -12,4 +13,9 @@ GpsFix gpsGet();                     // copy of the latest state
 uint32_t gpsFixAgeS();               // seconds since the last fix, 0xFFFFFFFF if none
 bool gpsUtcNow(uint32_t *epochS);       // UTC seconds since 1970 from the GPS time stamp, advancing with millis(); false until the GPS has given the time
 uint32_t gpsTimeSyncAgeS();           // seconds since the GPS last gave the time, 0xFFFFFFFF if never
-void gpsSetPhone(double lat, double lon, float accM);   // a phone shared its position (phone map page); used when no module has a fix
+// A phone at network address `addr` posted its position (phone map page). The position is used, when no
+// module has a fix, only if the board's user has allowed that phone (see phonegate.h). Safe to call from the
+// web server tasks.
+PhonePost gpsPhonePost(uint32_t addr, double lat, double lon, float accM);
+uint32_t gpsPhoneAsking();           // the phone the board should ask its user about, 0 = none
+void gpsPhoneAnswer(bool allow);     // the user's answer for that phone

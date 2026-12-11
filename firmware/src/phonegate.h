@@ -1,0 +1,60 @@
+// Which phone on the hotspot may set the board's position (/api/pos), with no Arduino or network code, so
+// it also builds for the host tests (firmware/test/host). gps.cpp holds one gate behind a lock.
+//
+// The hotspot is open by default, so a position post proves nothing about who sent it. The rule: the
+// board's user allows one phone on the board's screen, and only that phone's positions are used until it
+// stops posting.
+#pragma once
+#include <stdint.h>
+
+#define PHONE_KEEP_MS   120000UL   // the allowed phone keeps its place this long after its last post
+#define PHONE_ASK_MS     60000UL   // a question nobody answers goes away after this long
+#define PHONE_REFUSE_MS 600000UL   // a refused phone cannot ask again for this long
+
+enum PhonePost : uint8_t {
+  PHONE_OK,    // use this position
+  PHONE_ASK,   // not used: the board is asking its user about this phone
+  PHONE_NO,    // not used: refused, or another phone has the place or the question
+};
+
+struct PhoneGate {
+  uint32_t allowed = 0, allowedMs = 0;   // the phone whose positions are used, and its last post. 0 = none
+  uint32_t asker = 0, askMs = 0;         // the phone the board is asking about, and when it first posted
+  uint32_t refused = 0, refusedMs = 0;   // the last phone the user refused, and when
+
+  void expire(uint32_t nowMs) {
+    // Signed ages: the web task and the main task both pass millis(), so a time can be 1 ms "before" a stored one.
+    if (allowed && (int32_t)(nowMs - allowedMs) > (int32_t)PHONE_KEEP_MS) allowed = 0;
+    if (asker && (int32_t)(nowMs - askMs) > (int32_t)PHONE_ASK_MS) asker = 0;
+    if (refused && (int32_t)(nowMs - refusedMs) > (int32_t)PHONE_REFUSE_MS) refused = 0;
+  }
+
+  // A phone at `addr` posted a position.
+  PhonePost post(uint32_t addr, uint32_t nowMs) {
+    expire(nowMs);
+    if (!addr) return PHONE_NO;
+    if (allowed) {
+      if (addr != allowed) return PHONE_NO;
+      allowedMs = nowMs;
+      return PHONE_OK;
+    }
+    if (addr == refused) return PHONE_NO;
+    if (!asker) { asker = addr; askMs = nowMs; }
+    return addr == asker ? PHONE_ASK : PHONE_NO;
+  }
+
+  // The phone the board should ask its user about now, 0 when there is none.
+  uint32_t asking(uint32_t nowMs) {
+    expire(nowMs);
+    return asker;
+  }
+
+  // The user tapped Allow or Refuse on the board.
+  void answer(bool allow, uint32_t nowMs) {
+    expire(nowMs);
+    if (!asker) return;
+    if (allow) { allowed = asker; allowedMs = nowMs; }
+    else { refused = asker; refusedMs = nowMs; }
+    asker = 0;
+  }
+};

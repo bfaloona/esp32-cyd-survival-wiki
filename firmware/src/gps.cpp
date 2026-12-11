@@ -5,10 +5,30 @@
 static struct { double lat, lon; float acc; uint32_t ms; } phoneFix = {};
 static portMUX_TYPE phoneMux = portMUX_INITIALIZER_UNLOCKED;
 
-void gpsSetPhone(double lat, double lon, float accM) {
+static PhoneGate phoneGate;                          // guarded by phoneMux
+
+PhonePost gpsPhonePost(uint32_t addr, double lat, double lon, float accM) {
   portENTER_CRITICAL(&phoneMux);
-  phoneFix.lat = lat; phoneFix.lon = lon; phoneFix.acc = accM;
-  phoneFix.ms = millis() | 1;                        // never 0, 0 means "never"
+  uint32_t now = millis();
+  PhonePost r = phoneGate.post(addr, now);
+  if (r == PHONE_OK) {
+    phoneFix.lat = lat; phoneFix.lon = lon; phoneFix.acc = accM;
+    phoneFix.ms = now | 1;                           // never 0, 0 means "never"
+  }
+  portEXIT_CRITICAL(&phoneMux);
+  return r;
+}
+
+uint32_t gpsPhoneAsking() {
+  portENTER_CRITICAL(&phoneMux);
+  uint32_t a = phoneGate.asking(millis());
+  portEXIT_CRITICAL(&phoneMux);
+  return a;
+}
+
+void gpsPhoneAnswer(bool allow) {
+  portENTER_CRITICAL(&phoneMux);
+  phoneGate.answer(allow, millis());
   portEXIT_CRITICAL(&phoneMux);
 }
 

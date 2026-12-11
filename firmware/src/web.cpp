@@ -13,6 +13,7 @@
 #include <uri/UriGlob.h>
 #include <DNSServer.h>
 #include <SD.h>
+#include <lwip/sockets.h>
 
 static WebServer server(80);
 static DNSServer dns;
@@ -219,22 +220,38 @@ static esp_err_t sslMeshSend(httpd_req_t *req) {
   return sslText(req, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
 }
 
+// The network address of the phone that sent this request. It tells phones apart for the position rule
+// (phonegate.h). 1 when the address cannot be read: all phones then count as one, and the board still asks.
+static uint32_t sslPeer(httpd_req_t *req) {
+  struct sockaddr_in6 a;
+  socklen_t len = sizeof(a);
+  if (getpeername(httpd_req_to_sockfd(req), (struct sockaddr *)&a, &len) != 0) return 1;
+  uint32_t v4 = a.sin6_family == AF_INET6 ? a.sin6_addr.un.u32_addr[3] : ((struct sockaddr_in *)&a)->sin_addr.s_addr;
+  return v4 ? v4 : 1;
+}
+
 // The phone's map page posts its GPS position here so the board can use it (map, radar, mesh sharing).
+// The position is used only after the board's user has allowed this phone on the board's screen.
 static esp_err_t sslPos(httpd_req_t *req) {
   char body[96], a[24] = "", b[24] = "", c[12] = "";
   int len = req->content_len < sizeof(body) - 1 ? req->content_len : sizeof(body) - 1;
   int r = len > 0 ? httpd_req_recv(req, body, len) : 0;
-  bool ok = false;
+  const char *reply = "{\"ok\":false}";
   if (r > 0) {
     body[r] = 0;
     bool hasLat = httpd_query_key_value(body, "lat", a, sizeof(a)) == ESP_OK;
     bool hasLon = httpd_query_key_value(body, "lon", b, sizeof(b)) == ESP_OK;
     httpd_query_key_value(body, "acc", c, sizeof(c));
     double lat = atof(a), lon = atof(b);
-    ok = hasLat && hasLon && webPosOk(lat, lon);
-    if (ok) gpsSetPhone(lat, lon, (float)atof(c));
+    if (hasLat && hasLon && webPosOk(lat, lon)) {
+      switch (gpsPhonePost(sslPeer(req), lat, lon, (float)atof(c))) {
+        case PHONE_OK:  reply = "{\"ok\":true}"; break;
+        case PHONE_ASK: reply = "{\"ok\":false,\"ask\":true}"; break;
+        case PHONE_NO:  reply = "{\"ok\":false,\"no\":true}"; break;
+      }
+    }
   }
-  return sslText(req, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
+  return sslText(req, "application/json", reply);
 }
 // /maps/{z}/{x}/{y}.jpg and /maps/center.txt, streamed from the SD card in small pieces.
 static esp_err_t sslMapFile(httpd_req_t *req) {
