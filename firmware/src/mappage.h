@@ -110,7 +110,7 @@ function sendPos(p,force){
     if(j.key){key=String(j.key);try{sessionStorage.setItem('poskey',key)}catch(e){}}   // first: a new key is in one reply only
     if(watchId===null)return;
     var was=gate;gate=j.ok?'':j.ask?'ask':'no';
-    if(j.ask)say('The board asks about phone '+j.ask+'. Tap Allow on the board if it shows that number.',1);
+    if(j.ask)say('The board asks about this phone ('+j.ask+'). Tap Allow on the board only if it shows code '+(Number(key)%900+100)+'.',1);
     else if(j.no)say('The board does not use this phone\'s GPS: it was refused, or another phone is sharing. Wi-Fi off and on at the board starts again.',1);
     else if(was)say('');
     shareLabel()}).catch(function(){})}

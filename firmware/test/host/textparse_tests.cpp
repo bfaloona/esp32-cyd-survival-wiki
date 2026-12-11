@@ -127,6 +127,10 @@ static void configReadsTheMeshKey() {
   CHECK(cfgParseLine(longKey.c_str(), v, channel) == CFG_MESHKEY);
   CHECK(v.len == CFG_MESHKEY_MAX);
   CHECK(cfgParseLine("meshkeys=abcdefgh", v, channel) == CFG_NONE);
+  // Capitals in the name: a key the user typed must not be dropped without a word.
+  CHECK(cfgParseLine("Meshkey=blue heron 42", v, channel) == CFG_MESHKEY);
+  CHECK(cfgParseLine("MESHKEY=blue heron 42", v, channel) == CFG_MESHKEY);
+  CHECK(cfgParseLine("Password=correct horse", v, channel) == CFG_PASSWORD);
 }
 
 static void aShortPasswordIsNotAnOpenNetwork() {

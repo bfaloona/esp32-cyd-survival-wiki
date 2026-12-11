@@ -20,9 +20,10 @@ PhonePost gpsPhonePost(uint32_t addr, uint32_t key, double lat, double lon, floa
   return r;
 }
 
-uint32_t gpsPhoneAsking() {
+uint32_t gpsPhoneAsking(uint32_t *code) {
   portENTER_CRITICAL(&phoneMux);
   uint32_t a = phoneGate.asking(millis());
+  *code = phoneGate.code();
   portEXIT_CRITICAL(&phoneMux);
   return a;
 }
@@ -34,9 +35,9 @@ void gpsPhoneReset() {
   portEXIT_CRITICAL(&phoneMux);
 }
 
-void gpsPhoneAnswer(uint32_t addr, bool allow) {
+void gpsPhoneAnswer(uint32_t addr, bool allow, uint32_t shownCode) {
   portENTER_CRITICAL(&phoneMux);
-  phoneGate.answer(addr, allow, millis());
+  phoneGate.answer(addr, allow, millis(), shownCode);
   portEXIT_CRITICAL(&phoneMux);
 }
 

@@ -59,7 +59,8 @@ struct PhoneGate {
       if (addr != asker) return PHONE_NO;
       // A wrong key here is most often the asking phone itself: the reply with its key was lost, or its
       // user opened a new tab. It gets a new key, or the board would ask about a phone that can never use
-      // the Allow. The cost: a device that copies the address while the board asks gets a key too.
+      // the Allow. A device that copies the address gets a key this way too, so the board and the phone
+      // both show code(), which changes with the key: the user allows only the code on their own phone.
       if (key != secret) *give = secret = fresh ? fresh : 1;
       askMs = nowMs;                     // the question stays for as long as the phone keeps asking
       return PHONE_ASK;
@@ -71,6 +72,10 @@ struct PhoneGate {
     return PHONE_ASK;
   }
 
+  // The 3 digits a phone with key `key` shows, and the board shows for the key of the asking phone.
+  static uint32_t codeOf(uint32_t key) { return key % 900 + 100; }
+  uint32_t code() const { return asker ? codeOf(secret) : 0; }
+
   // The phone the board should ask its user about now, 0 when there is none.
   uint32_t asking(uint32_t nowMs) {
     expire(nowMs);
@@ -79,9 +84,11 @@ struct PhoneGate {
 
   // The user tapped Allow or Refuse on the board for the phone at `addr`. A question that the user left on the screen also counts
   // as a refusal, so that it does not come back at once.
-  void answer(uint32_t addr, bool allow, uint32_t nowMs) {
+  // `shownCode` is the code the screen showed: an Allow counts only for the key the user compared.
+  void answer(uint32_t addr, bool allow, uint32_t nowMs, uint32_t shownCode) {
     expire(nowMs);
     if (!asker || addr != asker) return;   // the question on the screen was for a phone that has gone
+    if (allow && shownCode != code()) return;   // the key changed after the screen was drawn
     if (allow) { allowed = asker; allowedMs = nowMs; }
     else {
       refused[refusedNext] = {asker, nowMs};

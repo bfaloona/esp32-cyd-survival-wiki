@@ -77,7 +77,6 @@ Works on the **2.8" Cheap Yellow Display (`ESP32-2432S028R`)** and the **3.5" Ho
 - **"Heard by" Status**: Like "Read" on a phone. Under each message you send you see **Sent**, then **Heard by Sam, Alex** as other boards confirm they got it. The board's own Mesh screen shows "heard 2" beside your messages. Boards on older firmware can't confirm, so update every unit.
 - **Offline Maps**: USGS topo maps from the SD card. On a Windows PC, double-click `scripts/map-downloader.bat`: search for a place, pick a radius and zoom, check the size, and save straight to your SD card (US only, zoom 10 to 16). Prefer the command line? `scripts/get-map-tiles.ps1` does the same. Either way the tiles end up in a `maps` folder at the root of the card. Tap **Map** on the board to drag and zoom, or open `http://192.168.4.1/map` on your phone for pinch-zoom on a bigger screen.
 - **Your Position on the Phone Map**: Tap **My GPS**. Phones only share their location on secure pages, so the page switches to `https://192.168.4.1/map`. Your phone shows a one-time certificate warning, because the board makes its own certificate: choose **Advanced**, then **Continue**. You can also tap **Set my spot** and tap the map.
-- **Group Key (optional)**: Without a key, any radio in range can send a message under any name. Put the same `meshkey=` line (8 or more characters) in `config.txt` on each of your boards, and they take only messages from boards with that key. Boards without the key no longer hear yours, and yours no longer hear them, so do not set a key if you want strangers' boards to reach you. The key does not hide the text, and anyone on the board's hotspot can still send under any name: set a Wi-Fi password too.
 - **Nearby and Distance**: **Near** on the Mesh screen lists boards with signal bars and a rough distance. It only works while the hotspot is **off**, because the signal listener stops phones from joining. Treat the distance as a rough guess.
 - **Nuclear Emergency Guides**: Three new guides in First Steps: get inside, stay inside, stay tuned; cleaning up after fallout; and how long to stay.
 
@@ -241,7 +240,16 @@ Here is a quick look at the features and tools packed into the Survival Wiki:
 - The portal will pop up automatically. If not, open your browser and navigate to **`http://192.168.4.1`**.
 - If your phone prompts "Wi-Fi has no internet access", select **Stay Connected** or **Use as-is**.
 - Up to 8 devices can browse simultaneously. Includes dark mode and instant offline fuzzy search.
-- To configure network SSID or set a Wi-Fi password: edit `config.txt` on the microSD card. A password needs 8 or more characters; with a shorter one the hotspot does not start.
+- To configure network SSID or set a Wi-Fi password: edit `config.txt` on the microSD card.
+
+**In firmware built from this source after 1.7.0** (the 1.7.0 flasher images do not have these two rules):
+- **Wi-Fi password**: a password needs 8 or more characters. With a shorter one the hotspot does not start, and the Phone Access screen says so.
+- **Mesh group key (optional)**: without a key, any radio in range can send a mesh message under any name. Put the same `meshkey=` line in `config.txt` on each of your boards, and they take only messages from boards with that key. Use a long phrase: 8 characters is the minimum, and a short or common key can be guessed from one recorded message. Limits:
+  - Boards without the key no longer hear yours, and yours no longer hear them. Do not set a key if you want strangers' boards to reach you.
+  - The key does not hide the text.
+  - A recorded message can be sent again later, and the boards show it as new.
+  - Anyone on the board's hotspot can still send under any name: set a Wi-Fi password too.
+  - The Mesh screen shows the word "key" in its status line when the key is in use. Check for it after you edit `config.txt`.
 
 ---
 

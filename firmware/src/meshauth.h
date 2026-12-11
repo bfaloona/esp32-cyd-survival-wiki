@@ -87,7 +87,22 @@ inline void hmacSha256(const uint8_t *key, size_t keyLen, const void *msg, size_
   o.add(pad, 64); o.add(inner, 32); o.finish(out);
 }
 
+// PBKDF2 (RFC 8018) with HMAC-SHA256, one block of output: makes each guess at a key text cost `rounds` HMACs.
+inline void pbkdf2Sha256(const char *text, size_t textLen, const char *salt, size_t saltLen, uint32_t rounds, uint8_t out[32]) {
+  uint8_t u[32], first[64 + 4];
+  if (saltLen > 64) saltLen = 64;
+  memcpy(first, salt, saltLen);
+  first[saltLen] = 0; first[saltLen + 1] = 0; first[saltLen + 2] = 0; first[saltLen + 3] = 1;   // block number 1
+  hmacSha256((const uint8_t *)text, textLen, first, saltLen + 4, u);
+  memcpy(out, u, 32);
+  for (uint32_t r = 1; r < rounds; r++) {
+    hmacSha256((const uint8_t *)text, textLen, u, 32, u);
+    for (int i = 0; i < 32; i++) out[i] ^= u[i];
+  }
+}
+
 // ---- the group key and the packet tag ----
+#define MESH_KEY_ROUNDS 2000                               // about half a second on the board, once at start (not measured)
 #define MESH_KEY_MIN   8                                   // shortest group key, in characters
 #define MESH_TAG_LEN   8                                   // bytes of the HMAC that travel with a packet
 #define MESH_FRAME_MAX (sizeof(MeshPkt) + MESH_TAG_LEN)    // longest frame on the radio
@@ -102,16 +117,14 @@ struct MeshAuth {
   MeshKeyState state = MESH_KEY_NONE;
   uint8_t key[32] = {};
 
-  // The key text from config.txt. The radio key is a hash of it, so the text can have any length.
+  // The key text from config.txt. The radio key is made from it slowly: each packet shows its text and
+  // tag, so a listener can try key texts on a computer, and a short or common text is found that way.
   void setKey(const char *text, size_t len) {
     memset(key, 0, sizeof(key));
     if (!len) { state = MESH_KEY_NONE; return; }
     if (len < MESH_KEY_MIN) { state = MESH_KEY_SHORT; return; }
     static const char label[] = "survival-wiki mesh key 1";
-    Sha256 s;
-    s.add(label, sizeof(label));
-    s.add(text, len);
-    s.finish(key);
+    pbkdf2Sha256(text, len, label, sizeof(label) - 1, MESH_KEY_ROUNDS, key);
     state = MESH_KEY_SET;
   }
 

@@ -49,6 +49,19 @@ static void hmacGivesThePublishedValues() {
         "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
 }
 
+static void theKeyIsMadeWithPbkdf2() {
+  // Values from Python's hashlib.pbkdf2_hmac('sha256', ...)
+  uint8_t out[32];
+  pbkdf2Sha256("password", 8, "salt", 4, 1, out);
+  CHECK(hex(out, 32) == "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b");
+  pbkdf2Sha256("password", 8, "salt", 4, 2, out);
+  CHECK(hex(out, 32) == "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43");
+  MeshAuth a;
+  a.setKey("blue heron 42", 13);
+  CHECK(hex(a.key, 32) == "f4a58c23b84f54f9b3db659d1ef21f3fdf7d814cc1f682edab170091701c1600");
+  CHECK(MESH_KEY_ROUNDS >= 1000);
+}
+
 static MeshAuth keyed(const char *text) {
   MeshAuth a;
   a.setKey(text, strlen(text));
@@ -155,6 +168,7 @@ static void aNewKeyReplacesTheOldOne() {
 static const Test TESTS[] = {
   {"mesh key: SHA-256 gives the published values", sha256GivesThePublishedValues},
   {"mesh key: HMAC-SHA256 gives the published values", hmacGivesThePublishedValues},
+  {"mesh key: the radio key is made with PBKDF2", theKeyIsMadeWithPbkdf2},
   {"mesh key: with no key nothing changes", withNoKeyNothingChanges},
   {"mesh key: a sealed packet opens with the same key", aSealedPacketOpensWithTheSameKey},
   {"mesh key: a packet with no tag or a wrong tag is dropped", aPacketWithNoTagOrAWrongTagIsDropped},

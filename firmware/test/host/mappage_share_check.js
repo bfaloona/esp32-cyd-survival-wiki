@@ -46,6 +46,7 @@ const settle = () => new Promise(r => setImmediate(r));
   reply = { ok: false, ask: '192.168.4.2', key: 777 };
   tick(); await settle();
   check('the page shows the address the board asks about', msg.textContent.indexOf('192.168.4.2') >= 0);
+  check('the page shows the code of its key (777 gives 877): ' + msg.textContent, msg.textContent.indexOf('code 877') >= 0);
   check('the button does not say Sharing while the board asks (' + btn.innerHTML + ')', btn.innerHTML.indexOf('Sharing') < 0);
   reply = { ok: false, ask: '192.168.4.2', key: 0 };
   ok({ coords: { latitude: 47.6, longitude: -122.3, accuracy: 8 } });   // a position update must not wipe the message

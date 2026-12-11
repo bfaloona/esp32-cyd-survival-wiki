@@ -18,6 +18,6 @@ uint32_t gpsTimeSyncAgeS();           // seconds since the GPS last gave the tim
 // web server tasks.
 // `key` is the key the phone holds (0 = none). *give is set to the key the phone must send from now on, or 0.
 PhonePost gpsPhonePost(uint32_t addr, uint32_t key, double lat, double lon, float accM, uint32_t *give);
-uint32_t gpsPhoneAsking();           // the phone the board should ask its user about, 0 = none
-void gpsPhoneAnswer(uint32_t addr, bool allow);   // the user's answer for the phone the screen showed
+uint32_t gpsPhoneAsking(uint32_t *code);   // the phone the board should ask its user about (0 = none), and the code to show
+void gpsPhoneAnswer(uint32_t addr, bool allow, uint32_t shownCode);   // the user's answer for the phone and code the screen showed
 void gpsPhoneReset();                // forget the allowed phone and its position (the hotspot was turned off)

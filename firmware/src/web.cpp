@@ -348,14 +348,25 @@ static esp_err_t sslMapFile(httpd_req_t *req) {
 }
 
 #define HTTPS_MAX_SOCKETS 3
+#define HTTPS_SHED_MS 2000                               // no new secure connection for this long after webShedSecure
+static volatile uint32_t shedMs = 0;                     // millis() of the last webShedSecure, 0 = never
+
+// Asks the https task to close a connection. The library skips the close of a connection that has had
+// no request yet (it reads that as a race), so the connection is first marked as used.
+static void sslClose(httpd_handle_t hd, int fd) {
+  httpd_sess_update_lru_counter(hd, fd);
+  httpd_sess_trigger_close(hd, fd);
+}
 
 // Runs in the https task when a secure connection is open (its memory is taken by then). The library
 // ignores the result, so a refusal is a close request, which the same task handles next.
 static esp_err_t sslOpened(httpd_handle_t hd, int fd) {
   size_t freeBytes = ESP.getFreeHeap();
-  if (!webHttpsRoom(freeBytes)) {
-    Serial.printf("[https] connection closed: only %u bytes free\n", (unsigned)freeBytes);
-    httpd_sess_trigger_close(hd, fd);
+  uint32_t shed = shedMs;
+  bool justShed = shed && millis() - shed < HTTPS_SHED_MS;   // the board asked for the memory: do not take it back at once
+  if (justShed || !webHttpsRoom(freeBytes)) {
+    Serial.printf("[https] new connection refused: %u bytes free%s\n", (unsigned)freeBytes, justShed ? ", the board needs memory" : "");
+    sslClose(hd, fd);
   }
   return ESP_OK;
 }
@@ -369,7 +380,8 @@ void webShedSecure() {
   size_t n = open();
   if (!n) return;
   Serial.printf("[https] closing %u connections to free memory\n", (unsigned)n);
-  for (size_t i = 0; i < n; i++) httpd_sess_trigger_close(sslServer, fds[i]);
+  shedMs = millis() | 1;
+  for (size_t i = 0; i < n; i++) sslClose(sslServer, fds[i]);
   for (int i = 0; i < 40 && open(); i++) delay(10);      // the https task does the closing
 }
 
