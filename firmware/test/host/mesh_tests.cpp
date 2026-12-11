@@ -10,10 +10,20 @@ static const char ME[] = "Me";
 
 static void packetLayoutMatchesTheRadioFormat() {
   // Boards on older firmware read these bytes, so the layout must not move.
-  CHECK(sizeof(MeshPkt) == 4 + 4 + MESH_NAME_LEN + MESH_TEXT_LEN);
+  // The numbers are written out, not built from MESH_NAME_LEN and MESH_TEXT_LEN: a change to either
+  // constant changes the packet, and a board on older firmware drops a packet of another size.
+  CHECK(sizeof(MeshPkt) == 84);
+  CHECK(offsetof(MeshPkt, magic) == 0);
+  CHECK(offsetof(MeshPkt, ver) == 1);
+  CHECK(offsetof(MeshPkt, ttl) == 2);
+  CHECK(offsetof(MeshPkt, rsv) == 3);
   CHECK(offsetof(MeshPkt, id) == 4);
   CHECK(offsetof(MeshPkt, from) == 8);
-  CHECK(offsetof(MeshPkt, text) == 8 + MESH_NAME_LEN);
+  CHECK(offsetof(MeshPkt, text) == 20);
+  CHECK(sizeof(MeshPkt::from) == 12);
+  CHECK(sizeof(MeshPkt::text) == 64);
+  CHECK(MESH_MAGIC == 0x53 && MESH_VER == 1 && MESH_VER_ACK == 2);
+  CHECK(MESH_RSV_HELLO == 1 && MESH_RSV_ACK == 2);
 }
 
 static void sanitizeReplacesNonPrintableBytes() {
